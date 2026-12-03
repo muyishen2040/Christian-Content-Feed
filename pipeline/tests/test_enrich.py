@@ -199,7 +199,8 @@ def test_sidecar_keeps_original_title_and_flags_without_urls_or_text(tmp_path):
 def test_working_files_are_ignored_and_no_batch_is_tracked():
     import subprocess
     root = Path(__file__).parents[2]
-    for path in ("pipeline/work/b.json", "x.sidecar.json", "x.enriched.json"):
+    for path in ("pipeline/work/b.json", "x.sidecar.json", "x.enriched.json", "batch.json", "luke54.json",
+                 "donghu.json", "canaan.json", "review_queue.json"):
         code = subprocess.run(["git", "check-ignore", "-q", path], cwd=root).returncode
         if code == 128:
             pytest.skip("not a git checkout")

@@ -19,3 +19,10 @@ ml-service/model_assets/
 pipeline/work/
 *.enriched.json
 *.sidecar.json
+# Importer/loader output names written at the repo root by mistake
+/batch*.json
+/luke54*.json
+/donghu*.json
+/canaan*.json
+/range*.html
+/review_queue*.json

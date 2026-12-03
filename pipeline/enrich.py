@@ -1,7 +1,7 @@
 """Normalize, deduplicate and tag importer batches before they reach the loader (MUY-17).
 
-    python -m pipeline.enrich batch.json --out enriched.json [--known other_batch.json ...]
-                              [--review-out review_queue.json]
+    python -m pipeline.enrich pipeline/work/batch.json --out pipeline/work/enriched.json [--known pipeline/work/other.json ...]
+                              [--review-out pipeline/work/review_queue.json]
 
 Input and output are the batch shape described in importers/base.py, so `pipeline.loader` accepts
 the output unchanged. Pure and deterministic: no network, no database, no clock. Re-running on its
