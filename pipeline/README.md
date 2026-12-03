@@ -105,9 +105,15 @@ Runs between an importer and the loader. Input and output are the same batch sha
 
 ```sh
 python -m pipeline.importers.luke54 --limit 100 --out pipeline/work/luke54.json
-python -m pipeline.enrich pipeline/work/luke54.json --out pipeline/work/luke54.enriched.json --review-out pipeline/work/review_queue.json --sidecar-out pipeline/work/luke54.sidecar.json \
-    --known pipeline/work/donghu.json pipeline/work/canaan.json        # optional: other batches to match against
-python -m pipeline.loader pipeline/work/luke54.enriched.json --source-key luke54   # dry run, as before
+python -m pipeline.enrich pipeline/work/luke54.json --out pipeline/work/luke54.enriched.json --review-out pipeline/work/review_queue.json --sidecar-out pipeline/work/luke54.sidecar.json
+# Dry run, as before.
+python -m pipeline.loader pipeline/work/luke54.enriched.json --source-key luke54
+```
+
+To also match against batches you built from other sources, add `--known` with their paths (each file must exist):
+
+```sh
+python -m pipeline.enrich pipeline/work/luke54.json --out pipeline/work/luke54.enriched.json --review-out pipeline/work/review_queue.json --sidecar-out pipeline/work/luke54.sidecar.json --known pipeline/work/donghu.json pipeline/work/canaan.json
 ```
 
 - **Titles**: fullwidth letters and digits become ASCII, whitespace and zero-width characters are cleaned, spaces between Chinese characters and repeated punctuation are removed. Traditional/Simplified is never converted for display. The importer's title is kept in `raw_title` (a non-column field the loader drops). A person-written `excerpt` is only whitespace-cleaned.
@@ -126,9 +132,11 @@ Loads a batch written by an importer (`--out`) into the `sources` and `testimoni
 python -m pipeline.loader pipeline/work/batch.json --source-key canaan-lingyou
 
 # Write to STAGING only. Credentials come from the environment, never from arguments.
-export SUPABASE_URL=https://<staging-ref>.supabase.co
-export SUPABASE_SERVICE_ROLE_KEY=...   # staging service-role key; never commit or paste it
-python -m pipeline.loader pipeline/work/batch.json --source-key canaan-lingyou --apply --confirm-host <staging-ref>.supabase.co
+# Replace YOUR_STAGING_REF with the staging project ref, and set the key in your shell yourself
+# (for example `read -rs SUPABASE_SERVICE_ROLE_KEY && export SUPABASE_SERVICE_ROLE_KEY`); never commit or paste it.
+export STAGING_HOST=YOUR_STAGING_REF.supabase.co
+export SUPABASE_URL="https://$STAGING_HOST"
+python -m pipeline.loader pipeline/work/batch.json --source-key canaan-lingyou --apply --confirm-host "$STAGING_HOST"
 ```
 
 What it guarantees (each has a test in `tests/test_loader.py`):
@@ -146,7 +154,14 @@ To add a source, write an importer that follows `importers/base.py` and register
 
 Run against the staging project from MUY-46 after its migrations are applied. Use staging credentials and a **synthetic** batch only (for example `fixtures/canaan_magazine_range_sample.html` via `--from-dir`).
 
-1. Build a synthetic batch: `python -m pipeline.importers.canaan_magazine --range 1 --from-dir pipeline/work/saved_pages (with range1.html) --out pipeline/work/batch.json`.
+1. Build a synthetic batch. Copy the synthetic fixture to `pipeline/work/saved_pages/range1.html`, then run the importer on that directory:
+
+   ```sh
+   mkdir -p pipeline/work/saved_pages
+   cp pipeline/fixtures/canaan_magazine_range_sample.html pipeline/work/saved_pages/range1.html
+   python -m pipeline.importers.canaan_magazine --range 1 --from-dir pipeline/work/saved_pages --out pipeline/work/batch.json
+   ```
+
 2. Dry run, then `--apply`. Expect `inserted` equal to the row count.
 3. Run `--apply` again. Expect `inserted: 0` and `skipped_existing` equal to the row count; confirm the table row count did not change.
 4. Edit the batch so `stats.complete` is false (or build it with a missing range). Expect `REFUSED` and no new rows.
