@@ -14,3 +14,15 @@ ml-service/evaluation/results/qualitative.json
 ml-service/evaluation/results/bge.json
 ml-service/evaluation/results/e5.json
 ml-service/model_assets/
+
+# Working files from importers and enrich (batches, sidecars); never commit
+pipeline/work/
+*.enriched.json
+*.sidecar.json
+# Importer/loader output names written at the repo root by mistake
+/batch*.json
+/luke54*.json
+/donghu*.json
+/canaan*.json
+/range*.html
+/review_queue*.json

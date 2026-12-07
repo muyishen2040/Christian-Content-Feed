@@ -16,6 +16,10 @@ The public `published_testimonies` view exposes metadata only, not `body`. Full-
 
 [MUY-51](https://linear.app/muyishen4020/issue/MUY-51) covers extracting and preserving permitted HTML article text, safe enrichment of existing drafts, and content-based review. [MUY-49](https://linear.app/muyishen4020/issue/MUY-49) covers Canaan PDF/OCR. Coordinate shared normalization and tagging with [MUY-17](https://linear.app/muyishen4020/issue/MUY-17).
 
+## Working files
+
+Batches, enriched batches and sidecars hold real imported titles and links. Keep them under `pipeline/work/` (gitignored; create it with `mkdir -p pipeline/work`) or outside the repo, and never commit them. Every example below uses `pipeline/work/`. A test checks that these paths are ignored and that no batch file is tracked.
+
 ## Importers
 
 ### `importers/canaan_magazine.py` — 迦南會北部大專團契・靈友雙月刊
@@ -27,10 +31,10 @@ Source page: https://www.canaan.org.tw/experimental/drupal/node/157 (a table of 
 python -m pipeline.importers.canaan_magazine
 
 # Write the batch to a file instead of only validating.
-python -m pipeline.importers.canaan_magazine --out batch.json
+python -m pipeline.importers.canaan_magazine --out pipeline/work/batch.json
 
 # Work offline from saved range pages (range1.html ... range7.html).
-python -m pipeline.importers.canaan_magazine --from-dir saved_pages --out batch.json
+python -m pipeline.importers.canaan_magazine --from-dir pipeline/work/saved_pages --out pipeline/work/batch.json
 ```
 
 Each row maps like this:
@@ -61,10 +65,10 @@ Limits to know about:
 
 ```sh
 # Dry run on the newest 100 articles (1 request per second). A full run is ~14,500 requests: use --limit.
-python -m pipeline.importers.luke54 --limit 100 --out batch.json
+python -m pipeline.importers.luke54 --limit 100 --out pipeline/work/batch.json
 
 # Offline, from saved files (sitemap.xml and article<ID>.html) in a directory.
-python -m pipeline.importers.luke54 --from-dir saved_pages --limit 50
+python -m pipeline.importers.luke54 --from-dir pipeline/work/saved_pages --limit 50
 ```
 
 - Takes article ids from the sitemap, then reads only each page's `<head>` (`og:title`, `og:description`). It never reads the body or the author tag.
@@ -75,7 +79,7 @@ python -m pipeline.importers.luke54 --from-dir saved_pages --limit 50
 ### `importers/donghu.py` — 東湖禮拜堂 (dhchurch.org.tw)
 
 ```sh
-python -m pipeline.importers.donghu --out batch.json
+python -m pipeline.importers.donghu --out pipeline/work/batch.json
 ```
 
 - Uses the WordPress REST API for the 見證分享 category only (found by exact name; the run refuses if it is not exactly one category). It requests `id,link,title` only, so no post body is ever fetched.
@@ -95,18 +99,44 @@ python -m pipeline.importers.donghu --out batch.json
 - **Rows** are drafts with a placeholder excerpt and no topics. Our own summary and tags are a later step (MUY-49); these importers do not write one.
 - If Python reports `CERTIFICATE_VERIFY_FAILED` on macOS, the python.org install is missing its CA bundle: run its `Install Certificates.command`, or set `SSL_CERT_FILE=/etc/ssl/cert.pem` for the run. Do not disable verification.
 
+## Normalize, deduplicate and tag: `enrich.py` (MUY-17)
+
+Runs between an importer and the loader. Input and output are the same batch shape, so `loader.py` accepts the output unchanged. Pure and deterministic (no network, database or clock); running it on its own output changes nothing.
+
+```sh
+python -m pipeline.importers.luke54 --limit 100 --out pipeline/work/luke54.json
+python -m pipeline.enrich pipeline/work/luke54.json --out pipeline/work/luke54.enriched.json --review-out pipeline/work/review_queue.json --sidecar-out pipeline/work/luke54.sidecar.json
+# Dry run, as before.
+python -m pipeline.loader pipeline/work/luke54.enriched.json --source-key luke54
+```
+
+To also match against batches you built from other sources, add `--known` with their paths (each file must exist):
+
+```sh
+python -m pipeline.enrich pipeline/work/luke54.json --out pipeline/work/luke54.enriched.json --review-out pipeline/work/review_queue.json --sidecar-out pipeline/work/luke54.sidecar.json --known pipeline/work/donghu.json pipeline/work/canaan.json
+```
+
+- **Titles**: fullwidth letters and digits become ASCII, whitespace and zero-width characters are cleaned, spaces between Chinese characters and repeated punctuation are removed. Traditional/Simplified is never converted for display. The importer's title is kept in `raw_title` (a non-column field the loader drops). A person-written `excerpt` is only whitespace-cleaned.
+- **Duplicates**: rows with the same normalized URL (https, no `www`, no tracking parameters, sorted query, no fragment or trailing slash) collapse to one record; the first by `external_id` wins and the others are listed in `stats.duplicates_collapsed`. Titles that match after folding script, width and punctuation (or are at least 88% similar, and at least 6 characters) are **not** removed: both rows stay, get the `possible_duplicate` flag, and the pair goes to `stats.review_queue` / `--review-out` (ids only). The Simplified-to-Traditional fold is a small built-in table for matching only; extend `_FOLD_PAIRS` when a miss shows up.
+- **Keeping what the loader drops**: `raw_title` and `review_flags` are not table columns. `--sidecar-out` writes them by `external_id` (with the review queue and collapsed/held ids) to a working file; it holds no URLs or text. Write it, and the batch files, outside the repo or under `pipeline/work/` (gitignored), and never commit them (a test checks this). If reviewers need these in the database, that is a schema change for the people to decide; none is made here.
+- **Missing URL**: some Canaan catalog entries have no article link. They are kept, flagged `missing_url`, and are not URL-matched (title matching still applies).
+- **Tags**: `taxonomy.py` is a fixed vocabulary (slugs stored in `topics`, Traditional and Simplified labels, keywords matched against the title only). No match leaves `topics` empty and sets the `untagged` flag; topics already set on a row are kept. The vocabulary is proposed and not final.
+- **Safety**: a title that matches the crisis patterns is held out of the batch (id only in `stats.held_for_review`). `review_flags` (`missing_url`, `possible_duplicate`, `untagged`) are advisory and not table columns. A row with body text, an author field, or a status other than pending/draft makes the run refuse. Statuses, hashes, external ids, URLs and rights are never changed, and the loader still forces drafts and skips existing rows. Logs are counts only.
+
 ## Loader: `loader.py`
 
 Loads a batch written by an importer (`--out`) into the `sources` and `testimonies` tables.
 
 ```sh
 # Dry run (default): validate the batch and report what would load. No database is contacted.
-python -m pipeline.loader batch.json --source-key canaan-lingyou
+python -m pipeline.loader pipeline/work/batch.json --source-key canaan-lingyou
 
 # Write to STAGING only. Credentials come from the environment, never from arguments.
-export SUPABASE_URL=https://<staging-ref>.supabase.co
-export SUPABASE_SERVICE_ROLE_KEY=...   # staging service-role key; never commit or paste it
-python -m pipeline.loader batch.json --source-key canaan-lingyou --apply --confirm-host <staging-ref>.supabase.co
+# Replace YOUR_STAGING_REF with the staging project ref, and set the key in your shell yourself
+# (for example `read -rs SUPABASE_SERVICE_ROLE_KEY && export SUPABASE_SERVICE_ROLE_KEY`); never commit or paste it.
+export STAGING_HOST=YOUR_STAGING_REF.supabase.co
+export SUPABASE_URL="https://$STAGING_HOST"
+python -m pipeline.loader pipeline/work/batch.json --source-key canaan-lingyou --apply --confirm-host "$STAGING_HOST"
 ```
 
 What it guarantees (each has a test in `tests/test_loader.py`):
@@ -124,7 +154,14 @@ To add a source, write an importer that follows `importers/base.py` and register
 
 Run against the staging project from MUY-46 after its migrations are applied. Use staging credentials and a **synthetic** batch only (for example `fixtures/canaan_magazine_range_sample.html` via `--from-dir`).
 
-1. Build a synthetic batch: `python -m pipeline.importers.canaan_magazine --range 1 --from-dir <dir with range1.html> --out batch.json`.
+1. Build a synthetic batch. Copy the synthetic fixture to `pipeline/work/saved_pages/range1.html`, then run the importer on that directory:
+
+   ```sh
+   mkdir -p pipeline/work/saved_pages
+   cp pipeline/fixtures/canaan_magazine_range_sample.html pipeline/work/saved_pages/range1.html
+   python -m pipeline.importers.canaan_magazine --range 1 --from-dir pipeline/work/saved_pages --out pipeline/work/batch.json
+   ```
+
 2. Dry run, then `--apply`. Expect `inserted` equal to the row count.
 3. Run `--apply` again. Expect `inserted: 0` and `skipped_existing` equal to the row count; confirm the table row count did not change.
 4. Edit the batch so `stats.complete` is false (or build it with a missing range). Expect `REFUSED` and no new rows.
