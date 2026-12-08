@@ -1,39 +1,1710 @@
 <!doctype html>
 <html lang="zh-Hant">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#f7f5f0">
-  <title>見證故事 · 故事卡片</title>
-  <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="style.css">
-</head>
-<body>
-  <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-    <symbol id="icon-bookmark" viewBox="0 0 24 24"><path d="M6.75 4.5a1.75 1.75 0 0 1 1.75-1.75h7a1.75 1.75 0 0 1 1.75 1.75v16l-5.25-3.6-5.25 3.6z"/></symbol>
-    <symbol id="icon-arrow" viewBox="0 0 24 24"><path d="M4.5 12h14M13 6.5l5.5 5.5-5.5 5.5"/></symbol>
-    <symbol id="icon-back" viewBox="0 0 24 24"><path d="M19 12H5m6-6-6 6 6 6"/></symbol>
-  </svg>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>見證故事 · 寬扇卡片與三種風格提案</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Chiron+Sung+HK:wght@400;500;600&family=LXGW+WenKai+TC:wght@400;700&family=Noto+Sans+TC:wght@400;500;600;700&family=Shippori+Mincho:wght@400;500;600&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --serif: 'Chiron Sung HK', 'Noto Serif TC', Georgia, serif;
+      --mincho: 'Shippori Mincho', 'Chiron Sung HK', serif;
+      --kai: 'LXGW WenKai TC', 'Chiron Sung HK', serif;
+      --sans: 'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', system-ui, sans-serif;
 
-  <div class="app-shell">
-    <main class="layout">
-      <section class="experience" aria-label="探索故事卡片">
-        <div id="deckStage" class="deck-stage">
-          <div class="stack-card stack-back" aria-hidden="true"><div class="stack-art"></div></div>
-          <div class="stack-card stack-middle" aria-hidden="true"><div class="stack-art"></div></div>
-          <article id="storyCard" class="story-card" tabindex="0" role="button" aria-label="閱讀故事">
-            <div class="cover" id="cover"><div class="cover-overlay"></div><span class="stamp stamp-pass">先略過</span><span class="stamp stamp-save">收藏</span></div>
-            <div class="card-content"><div class="story-meta"><span id="topic"></span></div><h3 id="cardTitle"></h3><p id="cardSummary"></p><div class="card-footer"><span>虛構故事</span><svg><use href="#icon-arrow"></use></svg></div></div>
-          </article>
-          <div class="end-card" id="endCard" hidden><div class="end-icon"><svg><use href="#icon-bookmark"></use></svg></div><h3>故事都看完了</h3><p>回頭看看收藏的故事，或重新瀏覽。</p><div class="end-actions"><button type="button" id="restartButton" class="secondary-button">重新瀏覽</button><button type="button" id="savedAtEnd" class="primary-button">我的收藏</button></div></div>
+      --canvas: #ebe4d8;
+      --surface: #fbf8f1;
+      --ink: #2c241d;
+      --ink-2: #625649;
+      --ink-3: #928475;
+      --accent: #9a543c;
+      --accent-on: #fffbf5;
+      --pass: #7d6b5d;
+      --line: rgba(78, 56, 38, 0.12);
+      --orb-bg: rgba(251, 248, 241, 0.88);
+      --toast-bg: #2c241d;
+      --toast-fg: #fbf8f1;
+    }
+
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100dvh;
+      overflow: hidden;
+      background: var(--canvas);
+      color: var(--ink);
+      font-family: var(--sans);
+      -webkit-font-smoothing: antialiased;
+    }
+    button { font: inherit; cursor: pointer; }
+    button:focus-visible, [tabindex]:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+
+    body.phone-preview {
+      background: #0d0f0e !important;
+      display: grid;
+      place-items: center;
+    }
+    .viewport-shell {
+      position: relative;
+      width: 100%;
+      height: 100dvh;
+      overflow: hidden;
+      isolation: isolate;
+      background: var(--canvas);
+      transition: background 400ms ease, color 280ms ease;
+    }
+    body.phone-preview .viewport-shell {
+      width: 390px;
+      height: min(844px, calc(100dvh - 92px));
+      margin-bottom: 38px;
+      border-radius: 44px;
+      box-shadow: 0 38px 94px rgba(0, 0, 0, 0.65), 0 0 0 10px #1c201d, 0 0 0 11px rgba(255, 255, 255, 0.12);
+    }
+
+    /* ============ MOVING LIQUID BACKGROUND (ACTIVE ONLY IN LIQUID GLASS) ============ */
+    .liquid-bg {
+      position: absolute;
+      inset: -20%;
+      z-index: 0;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 500ms ease;
+      overflow: hidden;
+    }
+    [data-style="liquid"] .liquid-bg { opacity: 1; }
+    .liq-blob {
+      position: absolute;
+      border-radius: 50%;
+      filter: blur(68px);
+      will-change: transform;
+      mix-blend-mode: screen;
+    }
+    .liq-1 {
+      width: 58%;
+      height: 58%;
+      top: 4%;
+      left: 6%;
+      background: radial-gradient(circle, rgba(78, 178, 152, 0.56), rgba(34, 96, 98, 0.08) 70%);
+      animation: drift1 15s ease-in-out infinite alternate;
+    }
+    .liq-2 {
+      width: 52%;
+      height: 52%;
+      bottom: 6%;
+      right: 4%;
+      background: radial-gradient(circle, rgba(222, 168, 96, 0.44), rgba(140, 88, 48, 0.06) 70%);
+      animation: drift2 18s ease-in-out infinite alternate;
+    }
+    .liq-3 {
+      width: 46%;
+      height: 46%;
+      top: 34%;
+      left: 42%;
+      background: radial-gradient(circle, rgba(114, 158, 214, 0.38), rgba(40, 68, 110, 0.05) 70%);
+      animation: drift3 21s ease-in-out infinite alternate;
+    }
+    @keyframes drift1 {
+      0%   { transform: translate3d(-6%, -4%, 0) scale(1); }
+      50%  { transform: translate3d(18%, 14%, 0) scale(1.16); }
+      100% { transform: translate3d(8%, 26%, 0) scale(0.95); }
+    }
+    @keyframes drift2 {
+      0%   { transform: translate3d(8%, 6%, 0) scale(1.06); }
+      50%  { transform: translate3d(-18%, -10%, 0) scale(0.92); }
+      100% { transform: translate3d(-6%, -22%, 0) scale(1.15); }
+    }
+    @keyframes drift3 {
+      0%   { transform: translate3d(-10%, 10%, 0) scale(0.95); }
+      50%  { transform: translate3d(14%, -16%, 0) scale(1.18); }
+      100% { transform: translate3d(-14%, -8%, 0) scale(1.04); }
+    }
+
+    /* ============ FLOATING CORNER CHROME ============ */
+    .corner-brand {
+      position: absolute;
+      top: max(18px, env(safe-area-inset-top));
+      left: 20px;
+      z-index: 30;
+      display: inline-flex;
+      align-items: center;
+      gap: 9px;
+      font-size: 16px;
+      font-weight: 500;
+      letter-spacing: 0.1em;
+      color: var(--ink);
+      pointer-events: none;
+    }
+    .corner-brand i { width: 2.5px; height: 17px; border-radius: 2px; background: var(--accent); display: block; }
+    .corner-actions {
+      position: absolute;
+      top: max(14px, env(safe-area-inset-top));
+      right: 18px;
+      z-index: 30;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .float-icon {
+      position: relative;
+      width: 40px;
+      height: 40px;
+      border-radius: 50%;
+      border: 1px solid var(--line);
+      background: var(--orb-bg);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      color: var(--ink);
+      display: grid;
+      place-items: center;
+      box-shadow: 0 8px 22px rgba(0, 0, 0, 0.08);
+      transition: transform 200ms cubic-bezier(.22, 1, .36, 1), background 160ms ease, color 160ms ease;
+    }
+    .float-icon.pop { transform: scale(1.2); background: var(--accent); border-color: var(--accent); color: var(--accent-on); }
+    .float-badge {
+      position: absolute;
+      top: -3px;
+      right: -3px;
+      min-width: 18px;
+      height: 18px;
+      padding: 0 5px;
+      border-radius: 999px;
+      background: var(--accent);
+      color: var(--accent-on);
+      font-size: 10px;
+      font-weight: 700;
+      display: grid;
+      place-items: center;
+    }
+    .float-badge:empty { display: none; }
+
+    /* ============ FAN STAGE & BASE HERO CARD ============ */
+    .fan-stage {
+      position: absolute;
+      inset: 0;
+      z-index: 10;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding-top: 28px;
+      padding-bottom: 24px;
+      touch-action: none;
+      overflow: hidden;
+    }
+    .hero-card {
+      position: absolute;
+      width: min(88%, 432px);
+      height: min(calc(100% - 76px), 708px);
+      transform-origin: 50% 155%;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      will-change: transform, opacity;
+      user-select: none;
+      touch-action: none;
+      background: var(--surface);
+    }
+    .hero-card.is-top { cursor: grab; }
+    .hero-card.is-top:active { cursor: grabbing; }
+    .hero-card:not(.is-top) { cursor: pointer; }
+
+    .card-face { height: 100%; display: flex; flex-direction: column; transition: opacity 220ms ease, filter 220ms ease; }
+    .hero-card.is-far .card-face { opacity: 0.28; filter: saturate(0.55); }
+    .hero-card.is-mid .card-face { opacity: 0.56; filter: saturate(0.75); }
+    .hero-card.is-near .card-face { opacity: 0.82; filter: saturate(0.92); }
+    .hero-card.is-top .card-face { opacity: 1; filter: none; }
+
+    .card-ribbon {
+      position: absolute;
+      top: 0;
+      right: 22px;
+      width: 22px;
+      height: 32px;
+      background: var(--accent);
+      clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 72%, 0 100%);
+      z-index: 25;
+      transform: translateY(-100%);
+      transition: transform 240ms cubic-bezier(.22, 1, .36, 1);
+    }
+    .hero-card.is-saved .card-ribbon { transform: translateY(0); }
+
+    /* Peek Veil */
+    .peek-veil {
+      position: absolute;
+      inset: 0;
+      z-index: 22;
+      background: var(--surface);
+      color: var(--ink);
+      padding: 28px 26px 24px;
+      display: flex;
+      flex-direction: column;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 200ms ease;
+    }
+    .hero-card.is-peeking .peek-veil { opacity: 1; }
+    .peek-kicker { font-size: 11.5px; font-weight: 600; letter-spacing: 0.08em; color: var(--accent); }
+    .peek-title { margin: 10px 0 14px; font-family: var(--serif); font-size: 24px; line-height: 1.42; font-weight: 500; }
+    .peek-rule { width: 32px; height: 2px; background: var(--accent); margin-bottom: 16px; opacity: 0.7; }
+    .peek-prose { margin: 0 0 16px; font-family: var(--serif); font-size: 16.5px; line-height: 2.08; color: var(--ink); }
+    .peek-prose.dim { color: var(--ink-2); font-size: 15.5px; }
+    .peek-foot { margin-top: auto; padding-top: 12px; border-top: 1px solid var(--line); display: flex; justify-content: space-between; font-size: 12px; color: var(--ink-3); }
+
+    /* =====================================================================
+       FINALIST A: 「典藏底片」 FINE-ART ANALOG POLAROID MONOGRAPH (ELEVATED #3)
+       ===================================================================== */
+    [data-style="polaroid"] {
+      --canvas:
+        radial-gradient(circle at 35% 18%, rgba(255, 252, 246, 0.76), transparent 60%),
+        radial-gradient(circle at 80% 85%, rgba(176, 146, 110, 0.16), transparent 54%),
+        #e9e1d4;
+      --surface: #fcf9f2;
+      --ink: #2a231c;
+      --ink-2: #5d5145;
+      --ink-3: #8f8273;
+      --accent: #915239;
+      --accent-on: #fffcf7;
+      --pass: #7b6b5e;
+      --line: rgba(78, 56, 38, 0.11);
+      --orb-bg: rgba(252, 249, 242, 0.9);
+      --toast-bg: #2a231c;
+      --toast-fg: #fcf9f2;
+    }
+    [data-style="polaroid"] .corner-brand { font-family: var(--kai); font-size: 18px; letter-spacing: 0.1em; }
+    [data-style="polaroid"] .hero-card {
+      border-radius: 18px;
+      border: 1px solid rgba(92, 70, 48, 0.14);
+      background:
+        radial-gradient(circle at 90% 8%, rgba(186, 152, 114, 0.08), transparent 44%),
+        linear-gradient(180deg, #fffdf8 0%, #f9f4ea 100%);
+      box-shadow: 0 26px 60px rgba(56, 38, 22, 0.14), 0 2px 8px rgba(56, 38, 22, 0.05);
+      padding: 22px 22px 20px;
+    }
+    [data-style="polaroid"] .hero-card:not(.is-top) {
+      background: #f4ede1;
+      box-shadow: 0 16px 36px rgba(56, 38, 22, 0.09);
+    }
+
+    /* Gallery-Mounted Archival Polaroid Frame with Vintage Album Corner Tabs */
+    .pl-mount {
+      position: relative;
+      flex: 0 0 58%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 6px 4px 10px;
+    }
+    .pl-print {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      background: linear-gradient(180deg, #ffffff 0%, #faf6ee 100%);
+      padding: 12px 12px 38px;
+      border-radius: 3px;
+      box-shadow:
+        0 14px 30px rgba(48, 34, 20, 0.13),
+        0 2px 6px rgba(48, 34, 20, 0.07),
+        inset 0 0 0 1px rgba(110, 86, 62, 0.09);
+      transform: rotate(-0.8deg);
+      display: flex;
+      flex-direction: column;
+    }
+    /* Delicate archival album photo-corner mounts (top-left & bottom-right) */
+    .pl-corner {
+      position: absolute;
+      width: 24px;
+      height: 24px;
+      z-index: 5;
+      pointer-events: none;
+    }
+    .pl-corner.tl {
+      top: -4px;
+      left: -4px;
+      background: linear-gradient(135deg, #c6b69d 0%, #b5a387 49%, transparent 51%);
+      filter: drop-shadow(1px 1px 2px rgba(48, 34, 20, 0.16));
+    }
+    .pl-corner.br {
+      bottom: -4px;
+      right: -4px;
+      background: linear-gradient(-45deg, #c6b69d 0%, #b5a387 49%, transparent 51%);
+      filter: drop-shadow(-1px -1px 2px rgba(48, 34, 20, 0.16));
+    }
+    .pl-photo-well {
+      position: relative;
+      flex: 1;
+      overflow: hidden;
+      border-radius: 1px;
+      box-shadow: inset 0 1px 3px rgba(24, 18, 12, 0.18);
+    }
+    .pl-photo {
+      width: 100%;
+      height: 100%;
+      background-size: cover;
+      background-position: center;
+      filter: sepia(0.09) contrast(0.98) saturate(0.94);
+    }
+    /* Subtle warm Kodachrome light kiss */
+    .pl-photo-well::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background:
+        radial-gradient(circle at 18% 15%, rgba(255, 232, 196, 0.18), transparent 55%),
+        linear-gradient(180deg, transparent 62%, rgba(28, 20, 14, 0.18));
+      pointer-events: none;
+    }
+    /* Fine-art Letterpress Quote Plate for Text-Only Stories */
+    .pl-quote-well {
+      position: relative;
+      flex: 1;
+      padding: 24px 20px;
+      background:
+        radial-gradient(circle at 80% 18%, rgba(154, 84, 60, 0.08), transparent 52%),
+        linear-gradient(160deg, #faf5ea 0%, #f3ebdc 100%);
+      border: 1px solid rgba(128, 98, 68, 0.14);
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+    }
+    .pl-quote-mark {
+      font-family: Georgia, serif;
+      font-size: 36px;
+      line-height: 0.7;
+      color: rgba(145, 82, 57, 0.34);
+      margin-bottom: 10px;
+    }
+    .pl-quote-well blockquote {
+      margin: 0;
+      font-family: var(--kai);
+      font-size: 19.5px;
+      line-height: 1.92;
+      color: #342920;
+    }
+    .pl-caption-strip {
+      position: absolute;
+      left: 14px;
+      right: 14px;
+      bottom: 9px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-family: var(--serif);
+      font-size: 11px;
+      letter-spacing: 0.08em;
+      color: #8b7b6a;
+    }
+    .pl-body {
+      flex: 1;
+      padding: 18px 4px 0;
+      display: flex;
+      flex-direction: column;
+    }
+    .pl-kicker-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-family: var(--serif);
+      font-size: 11.5px;
+      letter-spacing: 0.08em;
+      color: #915239;
+    }
+    .pl-kicker-row::after {
+      content: "";
+      flex: 1;
+      height: 1px;
+      background: rgba(145, 82, 57, 0.18);
+    }
+    .pl-title {
+      margin: 9px 0 0;
+      font-family: var(--kai);
+      font-size: clamp(24px, 5.8vw, 28px);
+      font-weight: 700;
+      line-height: 1.38;
+      color: #29211a;
+    }
+    .pl-sum {
+      margin: 9px 0 0;
+      font-family: var(--serif);
+      font-size: 14px;
+      line-height: 1.88;
+      color: #5e5245;
+      display: -webkit-box;
+      -webkit-line-clamp: 3;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+    .pl-foot {
+      margin-top: auto;
+      padding-top: 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-family: var(--serif);
+      font-size: 11.5px;
+      letter-spacing: 0.04em;
+      color: #928475;
+    }
+
+    /* =====================================================================
+       FINALIST B: 「流光琉璃」 LIVING LIQUID GLASS (ELEVATED #4)
+       ===================================================================== */
+    [data-style="liquid"] {
+      color-scheme: dark;
+      --canvas: #090e11;
+      --surface: rgba(255, 255, 255, 0.08);
+      --ink: #f6faf8;
+      --ink-2: rgba(235, 245, 240, 0.82);
+      --ink-3: rgba(206, 224, 216, 0.58);
+      --accent: #a6e3c6;
+      --accent-on: #091711;
+      --pass: #f0a196;
+      --line: rgba(255, 255, 255, 0.22);
+      --orb-bg: rgba(255, 255, 255, 0.1);
+      --toast-bg: rgba(246, 250, 248, 0.92);
+      --toast-fg: #0f1915;
+    }
+    [data-style="liquid"] .corner-brand { font-family: var(--sans); font-weight: 500; letter-spacing: 0.14em; color: rgba(255, 255, 255, 0.92); }
+    [data-style="liquid"] .float-icon {
+      background: rgba(255, 255, 255, 0.1);
+      border: 1px solid rgba(255, 255, 255, 0.28);
+      box-shadow: 0 8px 28px rgba(0, 0, 0, 0.35), inset 0 1px 1px rgba(255, 255, 255, 0.42);
+    }
+    [data-style="liquid"] .hero-card {
+      border-radius: 36px;
+      background: linear-gradient(145deg, rgba(255, 255, 255, 0.14) 0%, rgba(255, 255, 255, 0.04) 55%, rgba(255, 255, 255, 0.1) 100%);
+      backdrop-filter: blur(28px) saturate(1.7);
+      -webkit-backdrop-filter: blur(28px) saturate(1.7);
+      border: 1px solid rgba(255, 255, 255, 0.28);
+      box-shadow:
+        0 34px 80px rgba(0, 0, 0, 0.55),
+        inset 0 1.5px 1px rgba(255, 255, 255, 0.48),
+        inset 0 -1px 1px rgba(255, 255, 255, 0.12);
+    }
+    [data-style="liquid"] .hero-card:not(.is-top) {
+      background: rgba(255, 255, 255, 0.06);
+      border-color: rgba(255, 255, 255, 0.16);
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+    }
+    /* Back cards stay translucent crystal instead of dull grey */
+    [data-style="liquid"] .hero-card.is-far .card-face { opacity: 0.4; filter: none; }
+    [data-style="liquid"] .hero-card.is-mid .card-face { opacity: 0.65; filter: none; }
+    [data-style="liquid"] .hero-card.is-near .card-face { opacity: 0.85; filter: none; }
+
+    [data-style="liquid"] .peek-veil {
+      background: rgba(12, 20, 23, 0.72);
+      backdrop-filter: blur(36px) saturate(1.8);
+      -webkit-backdrop-filter: blur(36px) saturate(1.8);
+    }
+
+    /* Animated moving liquid caustic sheen gliding across every glass card */
+    .lq-caustic {
+      position: absolute;
+      inset: -40%;
+      z-index: 4;
+      pointer-events: none;
+      background:
+        radial-gradient(ellipse 46% 32% at var(--gx, 32%) var(--gy, 22%), rgba(255, 255, 255, 0.24), transparent 64%),
+        linear-gradient(118deg, transparent 36%, rgba(255, 255, 255, 0.14) 48%, rgba(166, 227, 198, 0.09) 52%, transparent 64%);
+      animation: liquidSweep 9s ease-in-out infinite alternate;
+      mix-blend-mode: screen;
+    }
+    @keyframes liquidSweep {
+      0%   { transform: translate3d(-8%, -6%, 0) rotate(-3deg); }
+      100% { transform: translate3d(10%, 8%, 0) rotate(4deg); }
+    }
+
+    .lq-shell {
+      position: relative;
+      height: 100%;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 12px;
+      z-index: 2;
+    }
+    /* Photo card: translucent liquid glass framing a softly floating inner lens photo */
+    .lq-photo-pane {
+      position: relative;
+      flex: 1;
+      border-radius: 26px;
+      overflow: hidden;
+      background-size: cover;
+      background-position: center;
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 14px;
+    }
+    .lq-photo-pane::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(180deg, rgba(8, 16, 18, 0.22) 0%, transparent 45%, rgba(8, 16, 18, 0.42) 100%);
+      pointer-events: none;
+    }
+    /* Text-only card: PURE transparent crystal glass — you literally see the moving aurora liquid right through it! */
+    .lq-crystal-pane {
+      position: relative;
+      flex: 1;
+      border-radius: 26px;
+      padding: 18px 20px;
+      background: linear-gradient(160deg, rgba(255, 255, 255, 0.09), rgba(255, 255, 255, 0.02));
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.36);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+    .lq-crystal-quote {
+      margin: auto 0;
+      font-family: var(--serif);
+      font-size: 21px;
+      line-height: 1.95;
+      color: rgba(250, 254, 252, 0.96);
+      text-shadow: 0 2px 24px rgba(0, 0, 0, 0.35);
+    }
+    .lq-top-pills {
+      position: relative;
+      z-index: 2;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .lq-pill {
+      padding: 5px 12px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.14);
+      border: 1px solid rgba(255, 255, 255, 0.3);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4);
+      font-size: 11.5px;
+      font-weight: 500;
+      color: #ffffff;
+    }
+    /* Floating refractive liquid-glass info capsule at bottom of card */
+    .lq-glass-dock {
+      position: relative;
+      z-index: 3;
+      padding: 18px 20px 16px;
+      border-radius: 26px;
+      background: linear-gradient(160deg, rgba(255, 255, 255, 0.16) 0%, rgba(255, 255, 255, 0.06) 100%);
+      border: 1px solid rgba(255, 255, 255, 0.28);
+      backdrop-filter: blur(26px) saturate(1.7);
+      -webkit-backdrop-filter: blur(26px) saturate(1.7);
+      box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 0.44), 0 10px 26px rgba(0, 0, 0, 0.22);
+    }
+    .lq-title {
+      margin: 0;
+      font-family: var(--sans);
+      font-size: clamp(22px, 5.4vw, 26px);
+      font-weight: 600;
+      line-height: 1.38;
+      color: #ffffff;
+      text-shadow: 0 1px 12px rgba(0, 0, 0, 0.25);
+    }
+    .lq-sum {
+      margin: 8px 0 0;
+      font-size: 13.5px;
+      line-height: 1.8;
+      color: rgba(240, 248, 244, 0.86);
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+    .lq-meta {
+      margin-top: 12px;
+      padding-top: 10px;
+      border-top: 1px solid rgba(255, 255, 255, 0.18);
+      display: flex;
+      justify-content: space-between;
+      font-size: 11.5px;
+      color: #b4ebd0;
+    }
+
+    /* =====================================================================
+       FINALIST C: 「線裝直排」 TAIWANESE LITERARY BOOKBINDING & OBI-BAND (ELEVATED #5)
+       ===================================================================== */
+    [data-style="book"] {
+      --canvas:
+        radial-gradient(circle at 50% 20%, #f5f1e7 0%, #e6e1d5 100%);
+      --surface: #fbf8f1;
+      --ink: #1b2223;
+      --ink-2: #3a4647;
+      --ink-3: #727f80;
+      --accent: #b13a2d;
+      --accent-on: #fbf8f1;
+      --pass: #4e5d5e;
+      --line: rgba(27, 42, 44, 0.12);
+      --orb-bg: rgba(251, 248, 241, 0.92);
+      --toast-bg: #1b2223;
+      --toast-fg: #fbf8f1;
+    }
+    [data-style="book"] .corner-brand { font-family: var(--mincho); font-weight: 600; letter-spacing: 0.24em; }
+    [data-style="book"] .hero-card {
+      border-radius: 6px 18px 18px 6px;
+      border: 1px solid rgba(27, 42, 44, 0.14);
+      background: #fbf8f1;
+      box-shadow: 0 26px 58px rgba(24, 34, 35, 0.14), 0 2px 6px rgba(24, 34, 35, 0.05);
+    }
+    [data-style="book"] .hero-card:not(.is-top) { background: #f2ede2; }
+
+    /* Delicate traditional stab-bound thread spine on left edge */
+    .bk-spine {
+      position: absolute;
+      left: 0;
+      top: 0;
+      bottom: 0;
+      width: 14px;
+      background: linear-gradient(90deg, rgba(40, 74, 82, 0.13) 0%, rgba(40, 74, 82, 0.03) 75%, transparent 100%);
+      border-right: 1px solid rgba(40, 74, 82, 0.16);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-evenly;
+      align-items: center;
+      padding: 46px 0;
+      pointer-events: none;
+      z-index: 6;
+    }
+    .bk-stitch {
+      width: 14px;
+      height: 1.5px;
+      background: rgba(40, 74, 82, 0.45);
+      box-shadow: 0 22px 0 rgba(40, 74, 82, 0.45);
+    }
+
+    .bk-shell {
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      padding-left: 14px;
+    }
+    /* Upper 65%: refined asymmetric photo/manuscript + airy vertical title spine */
+    .bk-upper {
+      flex: 1;
+      min-height: 0;
+      padding: 20px 18px 16px 18px;
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 18px;
+    }
+    .bk-visual-col {
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+    }
+    .bk-photo {
+      flex: 1;
+      border-radius: 5px;
+      background-size: cover;
+      background-position: center;
+      box-shadow: 0 8px 20px rgba(24, 34, 35, 0.1);
+      filter: saturate(0.9) contrast(1.02);
+    }
+    /* Traditional vertical manuscript rules (烏絲欄) for text-only stories */
+    .bk-manuscript {
+      flex: 1;
+      border: 1px solid rgba(40, 74, 82, 0.22);
+      border-radius: 3px;
+      padding: 16px 14px;
+      background:
+        repeating-linear-gradient(90deg, transparent, transparent 36px, rgba(40, 74, 82, 0.11) 36px, rgba(40, 74, 82, 0.11) 37px),
+        #fdfaf3;
+      display: flex;
+      justify-content: flex-end;
+      overflow: hidden;
+    }
+    .bk-manuscript blockquote {
+      margin: 0;
+      writing-mode: vertical-rl;
+      font-family: var(--mincho);
+      font-size: 17.5px;
+      line-height: 2.15;
+      letter-spacing: 0.1em;
+      color: #253334;
+    }
+
+    .bk-title-col {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+      padding-left: 14px;
+      border-left: 1px solid rgba(27, 42, 44, 0.12);
+      min-width: 58px;
+    }
+    .bk-seal {
+      width: 28px;
+      height: 40px;
+      border: 1.5px solid #b13a2d;
+      border-radius: 3px;
+      background: rgba(177, 58, 45, 0.06);
+      color: #b13a2d;
+      font-family: var(--mincho);
+      font-size: 12.5px;
+      font-weight: 700;
+      line-height: 1.25;
+      writing-mode: vertical-rl;
+      display: grid;
+      place-items: center;
+      letter-spacing: 0.12em;
+      flex-shrink: 0;
+    }
+    .bk-title {
+      margin: 0;
+      writing-mode: vertical-rl;
+      font-family: var(--mincho);
+      font-size: clamp(23px, 5.4vw, 27px);
+      font-weight: 600;
+      line-height: 1.35;
+      letter-spacing: 0.15em;
+      color: #192021;
+      overflow: hidden;
+    }
+    .bk-topic {
+      margin-top: auto;
+      writing-mode: vertical-rl;
+      font-family: var(--mincho);
+      font-size: 12px;
+      letter-spacing: 0.22em;
+      color: #284b54;
+      font-weight: 600;
+      padding-top: 8px;
+    }
+
+    /* Lower ~35%: Contrasting Book Obi-Band (書腰) with LARGER, super-readable summary! */
+    .bk-obi {
+      flex: 0 0 auto;
+      padding: 18px 20px 18px 20px;
+      background: linear-gradient(180deg, #f2ece0 0%, #ede6d8 100%);
+      border-top: 1.5px solid rgba(40, 74, 82, 0.24);
+      position: relative;
+    }
+    .bk-obi-label {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-family: var(--mincho);
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 0.14em;
+      color: #284b54;
+      margin-bottom: 8px;
+    }
+    .bk-obi-label::before {
+      content: "";
+      width: 14px;
+      height: 1.5px;
+      background: #b13a2d;
+    }
+    .bk-sum {
+      margin: 0;
+      font-family: var(--mincho);
+      font-size: 15.5px;
+      line-height: 1.9;
+      color: #263132;
+      display: -webkit-box;
+      -webkit-line-clamp: 3;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+    .bk-foot {
+      margin-top: 13px;
+      padding-top: 10px;
+      border-top: 1px solid rgba(27, 42, 44, 0.1);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-family: var(--mincho);
+      font-size: 13px;
+      color: #5b696a;
+    }
+    .bk-foot strong { color: #b13a2d; font-weight: 600; letter-spacing: 0.08em; }
+
+    /* ============ SILENT TOSS HALOS, READER, DRAWER, UNDO ============ */
+    .toss-halo {
+      position: absolute;
+      left: 50%;
+      width: 58px;
+      height: 58px;
+      border-radius: 50%;
+      display: grid;
+      place-items: center;
+      z-index: 35;
+      pointer-events: none;
+      opacity: 0;
+      transform: translateX(-50%) scale(0.7);
+      transition: opacity 160ms ease, transform 200ms cubic-bezier(.22, 1, .36, 1), background 150ms ease, color 150ms ease;
+    }
+    .toss-halo.top { top: 20px; background: var(--orb-bg); border: 1.5px solid var(--accent); color: var(--accent); backdrop-filter: blur(12px); }
+    .toss-halo.bottom { bottom: 24px; background: var(--orb-bg); border: 1.5px solid var(--pass); color: var(--pass); backdrop-filter: blur(12px); }
+    .toss-halo.show { opacity: 0.82; transform: translateX(-50%) scale(0.96); }
+    .toss-halo.hot { opacity: 1; transform: translateX(-50%) scale(1.18); }
+    .toss-halo.top.hot { background: var(--accent); color: var(--accent-on); }
+    .toss-halo.bottom.hot { background: var(--pass); color: #fff; }
+
+    .unfold-view {
+      position: absolute;
+      inset: 0;
+      z-index: 60;
+      background: var(--surface);
+      color: var(--ink);
+      display: flex;
+      flex-direction: column;
+      opacity: 0;
+      pointer-events: none;
+      transform: scale(0.84) translateY(28px);
+      transition: transform 360ms cubic-bezier(.22, 1, .36, 1), opacity 220ms ease;
+      overflow: hidden;
+    }
+    [data-style="liquid"] .unfold-view {
+      background: rgba(11, 18, 21, 0.84);
+      backdrop-filter: blur(36px) saturate(1.7);
+      -webkit-backdrop-filter: blur(36px) saturate(1.7);
+    }
+    .unfold-view.open { opacity: 1; pointer-events: auto; transform: scale(1) translateY(0); }
+    .unfold-view.dragging { transition: none; }
+    .unfold-top { padding: max(14px, env(safe-area-inset-top)) 20px 12px; border-bottom: 1px solid var(--line); display: flex; flex-direction: column; align-items: center; gap: 10px; touch-action: none; cursor: grab; flex-shrink: 0; }
+    .unfold-grip { width: 40px; height: 4px; border-radius: 999px; background: var(--ink-3); opacity: 0.45; }
+    .unfold-bar { width: 100%; max-width: 680px; display: flex; align-items: center; justify-content: space-between; font-size: 13px; color: var(--ink-3); }
+    .text-btn { border: 0; background: transparent; color: var(--accent); font-size: 13.5px; font-weight: 600; padding: 4px 0; }
+    .unfold-scroll { flex: 1; overflow-y: auto; padding: 24px 24px 36px; }
+    .unfold-inner { max-width: 620px; margin: 0 auto; }
+    .unfold-hero { width: 100%; height: clamp(200px, 34dvh, 320px); border-radius: 16px; background-size: cover; background-position: center; margin-bottom: 24px; }
+    .unfold-title { margin: 10px 0 14px; font-family: var(--serif); font-size: clamp(28px, 6vw, 38px); line-height: 1.4; font-weight: 500; }
+    .unfold-p { margin: 0 0 22px; font-family: var(--serif); font-size: clamp(17px, 2.2vw, 19px); line-height: 2.12; }
+    [data-style="polaroid"] .unfold-title { font-family: var(--kai); font-weight: 700; }
+    [data-style="book"] .unfold-title, [data-style="book"] .unfold-p { font-family: var(--mincho); }
+    .unfold-foot { padding: 14px 20px max(18px, env(safe-area-inset-bottom)); border-top: 1px solid var(--line); flex-shrink: 0; }
+    .unfold-foot-inner { max-width: 620px; margin: 0 auto; display: flex; gap: 10px; }
+    .act-btn { flex: 1; height: 46px; border-radius: 12px; font-size: 13.5px; font-weight: 600; border: 1px solid var(--line); background: transparent; color: var(--ink); }
+    .act-btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-on); }
+
+    .drawer-mask { position: absolute; inset: 0; z-index: 65; background: rgba(0, 0, 0, 0.45); backdrop-filter: blur(6px); opacity: 0; pointer-events: none; transition: opacity 220ms ease; display: flex; justify-content: flex-end; }
+    .drawer-mask.open { opacity: 1; pointer-events: auto; }
+    .drawer { width: min(100%, 400px); height: 100%; background: var(--surface); color: var(--ink); display: flex; flex-direction: column; transform: translateX(36px); transition: transform 260ms cubic-bezier(.22, 1, .36, 1); }
+    [data-style="liquid"] .drawer { background: rgba(14, 22, 26, 0.88); backdrop-filter: blur(32px); }
+    .drawer-mask.open .drawer { transform: translateX(0); }
+    .drawer-head { padding: 18px 22px 16px; border-bottom: 1px solid var(--line); display: flex; align-items: center; justify-content: space-between; }
+    .drawer-head h2 { margin: 0; font-size: 20px; font-weight: 600; }
+    .drawer-body { flex: 1; overflow-y: auto; padding: 18px 20px 28px; }
+    .saved-row { width: 100%; display: flex; align-items: center; gap: 13px; padding: 11px; border-radius: 12px; border: 1px solid var(--line); background: transparent; color: var(--ink); margin-bottom: 10px; text-align: left; }
+    .saved-thumb { width: 52px; height: 52px; border-radius: 8px; flex-shrink: 0; background-size: cover; background-position: center; background-color: rgba(128, 128, 128, 0.16); display: grid; place-items: center; font-family: var(--serif); }
+
+    .undo-pill { position: absolute; left: 50%; bottom: 24px; transform: translateX(-50%) translateY(14px); z-index: 55; padding: 9px 15px; border-radius: 999px; background: var(--toast-bg); color: var(--toast-fg); font-size: 12.5px; display: inline-flex; align-items: center; gap: 12px; opacity: 0; pointer-events: none; transition: all 200ms ease; }
+    .undo-pill.show { opacity: 1; transform: translateX(-50%) translateY(0); pointer-events: auto; }
+    .undo-pill button { border: 0; background: rgba(128, 128, 128, 0.28); color: inherit; padding: 4px 10px; border-radius: 999px; font-size: 11.5px; font-weight: 600; }
+
+    /* ============ EXTERNAL COLLAPSIBLE STYLE SWITCHER DOCK ============ */
+    .style-dock {
+      position: fixed;
+      left: 50%;
+      bottom: 14px;
+      transform: translateX(-50%);
+      z-index: 95;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 8px;
+      border-radius: 999px;
+      background: rgba(16, 19, 18, 0.9);
+      backdrop-filter: blur(18px);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.42);
+      color: #edf0eb;
+      max-width: calc(100vw - 24px);
+      overflow-x: auto;
+    }
+    .style-dock.collapsed { left: 14px; transform: none; padding: 6px 12px; }
+    .style-dock.collapsed .dock-items { display: none; }
+    .dock-items { display: flex; align-items: center; gap: 4px; }
+    .st-btn {
+      border: 0;
+      background: transparent;
+      color: #b4bdb5;
+      padding: 7px 12px;
+      border-radius: 999px;
+      font-size: 12.5px;
+      font-weight: 500;
+      white-space: nowrap;
+      transition: all 150ms ease;
+    }
+    .st-btn:hover { color: #fff; background: rgba(255, 255, 255, 0.08); }
+    .st-btn.active { background: #f4f1ea; color: #161b18; font-weight: 700; }
+    .dock-sep { width: 1px; height: 18px; background: rgba(255, 255, 255, 0.16); margin: 0 2px; flex-shrink: 0; }
+    .dock-util { border: 0; background: rgba(255, 255, 255, 0.1); color: #dce2dd; padding: 6px 10px; border-radius: 999px; font-size: 11.5px; white-space: nowrap; }
+    .dock-util:hover { background: rgba(255, 255, 255, 0.18); color: #fff; }
+
+    .style-caption {
+      position: fixed;
+      top: 14px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 90;
+      padding: 6px 14px;
+      border-radius: 999px;
+      background: rgba(15, 18, 17, 0.84);
+      backdrop-filter: blur(12px);
+      color: #f0f2ee;
+      font-size: 11.5px;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 240ms ease;
+      white-space: nowrap;
+      max-width: calc(100vw - 32px);
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .style-caption.show { opacity: 1; }
+
+    @media (prefers-reduced-motion: reduce) {
+      .liq-blob, .lq-caustic { animation: none !important; }
+      *, *::before, *::after { transition-duration: 0.01ms !important; }
+    }
+  </style>
+</head>
+<body data-style="polaroid">
+  <div class="viewport-shell" id="shell">
+    <!-- Moving Liquid Ambient Background (visible in Liquid Glass) -->
+    <div class="liquid-bg" aria-hidden="true">
+      <div class="liq-blob liq-1"></div>
+      <div class="liq-blob liq-2"></div>
+      <div class="liq-blob liq-3"></div>
+    </div>
+
+    <div class="corner-brand"><i></i><span>見證</span></div>
+    <div class="corner-actions">
+      <button type="button" class="float-icon" id="savedBtn" aria-label="我的收藏">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M6.75 4.5a1.75 1.75 0 0 1 1.75-1.75h7a1.75 1.75 0 0 1 1.75 1.75v16l-5.25-3.6-5.25 3.6z"/></svg>
+        <span class="float-badge" id="savedBadge"></span>
+      </button>
+    </div>
+
+    <main class="fan-stage" id="fanStage" aria-label="探索見證卡片"></main>
+
+    <div class="toss-halo top" id="haloSave" aria-hidden="true">
+      <svg width="21" height="21" viewBox="0 0 24 24" fill="currentColor"><path d="M6.75 4.5a1.75 1.75 0 0 1 1.75-1.75h7a1.75 1.75 0 0 1 1.75 1.75v16l-5.25-3.6-5.25 3.6z"/></svg>
+    </div>
+    <div class="toss-halo bottom" id="haloPass" aria-hidden="true">
+      <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>
+    </div>
+
+    <div class="undo-pill" id="undoPill" role="status" aria-live="polite">
+      <span id="undoMsg"></span>
+      <button type="button" id="undoBtn">復原</button>
+    </div>
+
+    <section class="unfold-view" id="unfoldView" aria-hidden="true"></section>
+
+    <div class="drawer-mask" id="savedMask">
+      <aside class="drawer" aria-label="我的收藏">
+        <div class="drawer-head">
+          <h2>我的收藏</h2>
+          <button type="button" class="text-btn" id="closeSaved">關閉</button>
         </div>
-      </section>
-    </main>
+        <div class="drawer-body" id="savedBody"></div>
+      </aside>
+    </div>
   </div>
 
-  <dialog id="readDialog" class="panel-dialog"><div class="dialog-inner reading"><div class="dialog-top"><button class="text-button" id="closeReading" type="button"><svg><use href="#icon-back"></use></svg>回到故事</button><span>虛構故事</span></div><div class="reading-body"><p class="section-label" id="readingTopic"></p><h2 id="readingTitle"></h2><p class="reading-lead" id="readingLead"></p><div class="reading-rule"></div><div id="readingText"></div><p class="reading-end">— 完 —</p></div><div class="reading-footer"><button class="secondary-button" id="closeReadFooter" type="button">繼續探索</button><button class="primary-button" id="saveFromReading" type="button"><svg><use href="#icon-bookmark"></use></svg><span>收藏這篇</span></button></div></div></dialog>
-  <dialog id="savedDialog" class="panel-dialog"><div class="dialog-inner saved-panel"><div class="dialog-top"><button class="text-button" id="closeSaved" type="button"><svg><use href="#icon-back"></use></svg>回到故事</button><span>我的收藏</span></div><div class="saved-body"><p class="section-label">留給以後的時間</p><h2>我的收藏</h2><p class="saved-description">那些想再回來讀的故事，都在這裡。</p><div id="savedList" class="saved-list"></div></div></div></dialog>
-  <div class="sr-only" id="announce" aria-live="polite"></div>
-  <script src="app.js"></script>
+  <div class="style-caption" id="styleCaption"></div>
+
+  <nav class="style-dock" id="styleDock" aria-label="三大決選風格切換">
+    <div class="dock-items">
+      <button type="button" class="st-btn active" data-pick-style="polaroid">1 · 典藏底片</button>
+      <button type="button" class="st-btn" data-pick-style="liquid">2 · 流光琉璃</button>
+      <button type="button" class="st-btn" data-pick-style="book">3 · 線裝直排</button>
+      <div class="dock-sep"></div>
+      <button type="button" class="dock-util" id="textJumpBtn">Aa 看純文字卡</button>
+      <button type="button" class="dock-util" id="devToggle">📱 390px</button>
+    </div>
+    <button type="button" class="dock-util" id="dockCollapse">收合</button>
+  </nav>
+
+  <script>
+    const STYLE_NOTES = {
+      polaroid: '1 · 典藏底片 — 典雅棉紙 × 復古相簿角貼 × 內凹質感拍立得 × 文楷與宋體混搭',
+      liquid: '2 · 流光琉璃 — 動態極光液態背景 × 透明結晶玻璃卡 × 隨游標移動的折射光澤',
+      book: '3 · 線裝直排 — 左側線裝縫線 × 烏絲欄直排 × 書腰放大摘要與大寫卷數'
+    };
+
+    const CN_NUMS = ['壹', '貳', '參', '肆', '伍', '陸', '柒', '捌', '玖', '拾'];
+
+    const INITIAL_STORIES = [
+      {
+        id: 's1', num: '01', cnNum: '壹', title: '在新的地方，重新找到盼望', topic: '新的開始',
+        source: '路加傳道會', readTime: '3 分鐘', image: 'story-1.jpg',
+        quote: '「日子沒有突然變得容易，但我開始相信，即使在不熟悉的地方，也能一步一步找到陪伴。」',
+        summary: '搬到陌生的城市後，她在看似平凡的晚餐與相遇裡，慢慢走出孤單，重新看見日常裡的歸屬。',
+        paragraphs: [
+          '剛到這座城市的時候，我常常在下班後一個人走回家。街道很熱鬧，心裡卻有種說不出的安靜。',
+          '後來，一位新認識的朋友邀請我一起吃飯。那天沒有什麼特別的安排，只有一頓簡單的晚餐，和願意聽我說話的人。',
+          '日子沒有突然變得容易，但我開始相信，即使在不熟悉的地方，也能一步一步找到陪伴。'
+        ]
+      },
+      {
+        id: 's2', num: '02', cnNum: '貳', title: '在低谷裡，學會重新交託', topic: '低谷交託',
+        source: '東湖禮拜堂', readTime: '4 分鐘', image: null,
+        quote: '「那天晚上我終於承認，靠自己真的撐不下去。奇妙的是，放手的那一刻，平安卻開始進來了。」',
+        summary: '面對家人的健康突變與工作壓力，他從緊抓控制到願意安靜交託，在禱告中體會出人意外的平安。',
+        paragraphs: [
+          '那幾個月，醫院與辦公室成了我每天往返的兩個點。我把所有待辦清單排得很滿，以為只要夠努力就能把一切撐住。',
+          '直到某天深夜在醫院走廊坐下來，我才第一次承認自己真的無能為力。我安靜地做了一個很短的禱告，把明天的結果交出去。',
+          '環境沒有立刻翻轉，但隔天醒來，壓在胸口的那種緊繃感鬆開了。我們一家也在團契弟兄姊妹的陪伴裡，慢慢走過那段路。'
+        ]
+      },
+      {
+        id: 's3', num: '03', cnNum: '參', title: '等待中的小小亮光', topic: '信心等待',
+        source: '雙連教會', readTime: '3 分鐘', image: 'story-2.jpg',
+        quote: '「不必急著把每一天都過成一個結果。有時候，願意好好吃飯、走一段路，就是今天的恩典。」',
+        summary: '當生活不如預期，一段關於耐心、信心與在漫長等待裡看見微小亮光的真實旅程。',
+        paragraphs: [
+          '那段等待的日子，比我想像中還長。每天醒來，我都期待事情能有一點不同，卻總是看不到答案。',
+          '朋友提醒我，不必急著把每一天都過成一個結果。有時候，願意好好吃飯、走一段路，就是今天的進步。',
+          '回頭看，改變是慢慢發生的。那些陪伴我的人，讓我在等待中仍然看見一點亮光。'
+        ]
+      },
+      {
+        id: 's4', num: '04', cnNum: '肆', title: '學習把重擔放下', topic: '尋求平安',
+        source: '路加傳道會', readTime: '4 分鐘', image: 'story-3.jpg',
+        quote: '「如果今天可以不用解決所有事，你想為自己留下一點什麼？」',
+        summary: '在忙碌和不安之間，他重新學習如何停下腳步，在清晨安靜的時間裡找回內心的節奏。',
+        paragraphs: [
+          '我曾經以為，只有不斷往前走，才能證明自己做得夠好。日子排得很滿，心卻越來越疲憊。',
+          '一次談話中，朋友問我：「如果今天可以不用解決所有事，你想為自己留下一點什麼？」',
+          '我開始試著在每天早晨留一段安靜的時間。事情沒有全部消失，但我不再需要一個人承擔每一件事。'
+        ]
+      },
+      {
+        id: 's5', num: '05', cnNum: '伍', title: '那些有人同行的日子', topic: '溫柔陪伴',
+        source: '迦南靈友', readTime: '2 分鐘', image: null,
+        quote: '「陪伴不一定是給出答案，有時只是有人願意坐下來，一起走過那一段路。」',
+        summary: '從一次簡單的問候開始，她發現生活中的溫柔與力量，常常來自群體裡彼此真實的同行。',
+        paragraphs: [
+          '有一段時間，我不太知道該怎麼向別人說出自己的感受，總覺得不想麻煩任何人。',
+          '一位朋友沒有催促我，只是偶爾傳來訊息，問我今天過得怎麼樣。慢慢地，我開始願意說出心裡的事。',
+          '我才明白，陪伴不一定是給出答案，有時只是有人願意坐下來，一起走過那一段路。'
+        ]
+      },
+      {
+        id: 's6', num: '06', cnNum: '陸', title: '重新看見家的溫度', topic: '關係和好',
+        source: '東湖禮拜堂', readTime: '5 分鐘', image: 'story-4.jpg',
+        quote: '「饒恕不是假裝傷口不存在，而是願意不再讓過去決定我們今天的語氣。」',
+        summary: '一段關於跨代溝通、放下委屈，並在一通平凡的電話裡慢慢修復關係的家庭見證。',
+        paragraphs: [
+          '很長一段時間，我回家的時候總是話很少，怕多說一句又會變成爭執。',
+          '有一次在讀經與小組分享裡，我才意識到，我一直在等對方先道歉，卻忘了自己也一直關著門。',
+          '那天晚上我主動打了一通電話，沒有講大道理，只是問問家裡最近好不好。關係沒有一夜奇蹟，但冰層開始融化了。'
+        ]
+      },
+      {
+        id: 's7', num: '07', cnNum: '柒', title: '轉職空窗期的安靜功課', topic: '重新出發',
+        source: '路加傳道會', readTime: '3 分鐘', image: null,
+        quote: '「履歷空白的那三個月，反而成了我認識自己價值不只在於職稱的開始。」',
+        summary: '離開做了六年的工作後，他在迷惘與焦慮裡重新對焦呼召，學會帶著平安踏出下一步。',
+        paragraphs: [
+          '離職後第二週，沒有會議通知的早晨反而讓我特別慌張，好像停下來就落後了。',
+          '我在筆記本裡寫下每天感謝的三件小事，也重新參加了很久沒去的週中禱告會。',
+          '後來找到新工作時，我最感謝的不是薪水，而是那段空窗期教會我不再把安全感只綁在績效上。'
+        ]
+      },
+      {
+        id: 's8', num: '08', cnNum: '捌', title: '失眠夜裡的一句詩篇', topic: '夜裡平安',
+        source: '雙連教會', readTime: '2 分鐘', image: 'story-1.jpg',
+        quote: '「我沒有等到天亮才平靜，而是在關掉手機、慢慢唸出那句經文時，心先安靜下來。」',
+        summary: '長期被思緒追著跑的上班族，分享她如何在凌晨三點的焦慮裡經歷真實的安息。',
+        paragraphs: [
+          '以前只要隔天有簡報，我凌晨兩點就會醒過來，在腦中反覆排練所有可能出錯的細節。',
+          '後來我把手機放在客廳，床頭只留一張抄著詩篇的小卡。睡不著的時候，就輕聲把那幾句話讀一遍。',
+          '奇妙的是，當我不再強迫自己「一定要馬上睡著」，緊繃的肩膀反而慢慢放鬆了。'
+        ]
+      },
+      {
+        id: 's9', num: '09', cnNum: '玖', title: '病床邊學到的禱告', topic: '走過幽谷',
+        source: '迦南靈友', readTime: '4 分鐘', image: null,
+        quote: '「當你說不出華麗的禱告詞時，一句『主啊，請陪我』就已經足夠了。」',
+        summary: '照顧年邁父親的漫長復健路中，她體會到信仰不是避開風雨，而是有人在風雨裡握住你的手。',
+        paragraphs: [
+          '復健的進度總是一步進、兩步退，有幾次我走出醫院就在公車站忍不住哭了。',
+          '牧師來探訪時沒有說「一切都會很快好起來」，只是陪我們安靜禱告了三分鐘。',
+          '從那天起我不再勉強自己裝堅強，誠實地把疲憊帶到禱告裡，反而得到了繼續往前走的力量。'
+        ]
+      },
+      {
+        id: 's10', num: '10', cnNum: '拾', title: '三年後的回信', topic: '漫長等待',
+        source: '東湖禮拜堂', readTime: '3 分鐘', image: 'story-2.jpg',
+        quote: '「有些種子埋下去的時候看不見動靜，但時間到了，它會在你意想不到的季節發芽。」',
+        summary: '一位父親為遠行孩子持續禱告三年，在最平凡的週末收到一封意想不到的長信。',
+        paragraphs: [
+          '孩子出國唸書後，我們之間曾有一段只剩下報平安貼圖的沉默期。',
+          '我每天早晨散步時都會為他禱告，同時也提醒自己把擔心換成祝福，不把焦慮丟給他。',
+          '三年後的某個週六晚上，他突然寄來一封長信，說他最近重新走進了當地教會。'
+        ]
+      }
+    ];
+
+    let activeStyle = 'polaroid';
+    let stories = [...INITIAL_STORIES];
+    const saved = new Set();
+    const liked = new Set();
+
+    let targetPos = 2;
+    let currentPos = 2;
+    let posVel = 0;
+    let peekTarget = 0;
+    let peekCur = 0;
+    let activeVertOffset = 0;
+    let activeVertTilt = 0;
+    let isPeeking = false;
+    let cardEls = [];
+
+    const shell = document.getElementById('shell');
+    const stage = document.getElementById('fanStage');
+    const savedBtn = document.getElementById('savedBtn');
+    const savedBadge = document.getElementById('savedBadge');
+    const savedMask = document.getElementById('savedMask');
+    const savedBody = document.getElementById('savedBody');
+    const haloSave = document.getElementById('haloSave');
+    const haloPass = document.getElementById('haloPass');
+    const undoPill = document.getElementById('undoPill');
+    const undoMsg = document.getElementById('undoMsg');
+    const undoBtn = document.getElementById('undoBtn');
+    const unfoldView = document.getElementById('unfoldView');
+    const devToggle = document.getElementById('devToggle');
+    const styleCaption = document.getElementById('styleCaption');
+    const styleDock = document.getElementById('styleDock');
+    const dockCollapse = document.getElementById('dockCollapse');
+
+    let undoTimer = null;
+    let undoFn = null;
+    let captionTimer = null;
+
+    function showStyleCaption(key) {
+      styleCaption.textContent = STYLE_NOTES[key] || '';
+      styleCaption.classList.add('show');
+      clearTimeout(captionTimer);
+      captionTimer = setTimeout(() => styleCaption.classList.remove('show'), 3800);
+    }
+
+    function cardBodyForStyle(s, style) {
+      if (style === 'polaroid') {
+        return `
+          <div class="pl-mount">
+            <div class="pl-print">
+              <div class="pl-corner tl" aria-hidden="true"></div>
+              <div class="pl-corner br" aria-hidden="true"></div>
+              ${s.image
+                ? `<div class="pl-photo-well"><div class="pl-photo" style="background-image:url('${s.image}')"></div></div>`
+                : `<div class="pl-quote-well">
+                     <span class="pl-quote-mark">“</span>
+                     <blockquote>${s.quote}</blockquote>
+                   </div>`
+              }
+              <div class="pl-caption-strip">
+                <span>No. ${s.num}</span>
+                <span>${s.source}</span>
+              </div>
+            </div>
+          </div>
+          <div class="pl-body">
+            <div class="pl-kicker-row"><span>${s.topic}</span></div>
+            <h3 class="pl-title">${s.title}</h3>
+            <p class="pl-sum">${s.summary}</p>
+            <div class="pl-foot">
+              <span>約 ${s.readTime}</span>
+              <span style="color:#915239">↗</span>
+            </div>
+          </div>
+        `;
+      }
+
+      if (style === 'liquid') {
+        return `
+          <div class="lq-caustic" aria-hidden="true"></div>
+          <div class="lq-shell">
+            ${s.image
+              ? `<div class="lq-photo-pane" style="background-image:url('${s.image}')">
+                   <div class="lq-top-pills">
+                     <span class="lq-pill">${s.topic}</span>
+                     <span class="lq-pill">${s.readTime}</span>
+                   </div>
+                 </div>`
+              : `<div class="lq-crystal-pane">
+                   <div class="lq-top-pills">
+                     <span class="lq-pill">${s.topic}</span>
+                     <span class="lq-pill">${s.readTime}</span>
+                   </div>
+                   <blockquote class="lq-crystal-quote">${s.quote}</blockquote>
+                   <div style="font-size:11px;color:rgba(255,255,255,0.58)">${s.source}</div>
+                 </div>`
+            }
+            <div class="lq-glass-dock">
+              <h3 class="lq-title">${s.title}</h3>
+              <p class="lq-sum">${s.summary}</p>
+              <div class="lq-meta">
+                <span>${s.source}</span>
+                <span>↗</span>
+              </div>
+            </div>
+          </div>
+        `;
+      }
+
+      // Finalist C: Taiwanese Literary Bookbinding & Obi-Band
+      return `
+        <div class="bk-spine" aria-hidden="true">
+          <span class="bk-stitch"></span>
+          <span class="bk-stitch"></span>
+          <span class="bk-stitch"></span>
+        </div>
+        <div class="bk-shell">
+          <div class="bk-upper">
+            <div class="bk-visual-col">
+              ${s.image
+                ? `<div class="bk-photo" style="background-image:url('${s.image}')"></div>`
+                : `<div class="bk-manuscript"><blockquote>${s.quote}</blockquote></div>`
+              }
+            </div>
+            <div class="bk-title-col">
+              <div class="bk-seal">見證</div>
+              <h3 class="bk-title">${s.title}</h3>
+              <span class="bk-topic">${s.topic}</span>
+            </div>
+          </div>
+          <div class="bk-obi">
+            <div class="bk-obi-label">卷${s.cnNum} · 內容提要</div>
+            <p class="bk-sum">${s.summary}</p>
+            <div class="bk-foot">
+              <span>${s.source} · 約 ${s.readTime}</span>
+              <strong>展讀 ↗</strong>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function cardMarkup(s) {
+      return `
+        <div class="card-ribbon" aria-hidden="true"></div>
+        <div class="card-face">
+          ${cardBodyForStyle(s, activeStyle)}
+        </div>
+        <div class="peek-veil" aria-hidden="true">
+          <span class="peek-kicker">${s.topic} · ${s.source}</span>
+          <h3 class="peek-title">${s.title}</h3>
+          <div class="peek-rule"></div>
+          <p class="peek-prose">${s.paragraphs[0]}</p>
+          <p class="peek-prose dim">${s.paragraphs[1]}</p>
+          <div class="peek-foot">
+            <span>約 ${s.readTime}</span>
+            <span>${s.source}</span>
+          </div>
+        </div>
+      `;
+    }
+
+    function buildDeck() {
+      stage.innerHTML = stories.map((s, i) => `
+        <article class="hero-card ${saved.has(s.id) ? 'is-saved' : ''}" data-idx="${i}" tabindex="${i === Math.round(targetPos) ? '0' : '-1'}">
+          ${cardMarkup(s)}
+        </article>
+      `).join('');
+      cardEls = [...stage.querySelectorAll('.hero-card')];
+      wireInteractions();
+    }
+
+    document.querySelectorAll('[data-pick-style]').forEach(btn => {
+      btn.onclick = () => {
+        activeStyle = btn.dataset.pickStyle;
+        document.body.dataset.style = activeStyle;
+        document.querySelectorAll('[data-pick-style]').forEach(b => b.classList.toggle('active', b === btn));
+        buildDeck();
+        showStyleCaption(activeStyle);
+      };
+    });
+
+    document.getElementById('textJumpBtn').onclick = () => {
+      const curIdx = getNearestIndex();
+      let bestOffset = null;
+      stories.forEach((s, i) => {
+        if (!s.image && i !== curIdx) {
+          const off = cyclicOffset(i, targetPos, stories.length);
+          if (bestOffset === null || Math.abs(off) < Math.abs(bestOffset)) bestOffset = off;
+        }
+      });
+      if (bestOffset !== null) targetPos = Math.round(targetPos + bestOffset);
+    };
+
+    dockCollapse.onclick = () => {
+      const collapsed = styleDock.classList.toggle('collapsed');
+      dockCollapse.textContent = collapsed ? '🎨 風格' : '收合';
+    };
+
+    function syncSavedBadge(pulse = false) {
+      savedBadge.textContent = saved.size ? String(saved.size) : '';
+      if (pulse) {
+        savedBtn.classList.add('pop');
+        setTimeout(() => savedBtn.classList.remove('pop'), 280);
+      }
+    }
+
+    function showUndo(msg, fn = null) {
+      undoMsg.textContent = msg;
+      undoFn = fn;
+      undoBtn.hidden = !fn;
+      undoPill.classList.add('show');
+      clearTimeout(undoTimer);
+      undoTimer = setTimeout(() => undoPill.classList.remove('show'), 3400);
+    }
+    undoBtn.onclick = () => { if (undoFn) undoFn(); undoPill.classList.remove('show'); };
+
+    function cyclicOffset(i, pos, len) {
+      let d = i - pos;
+      if (len >= 5) {
+        const half = len / 2;
+        while (d > half) d -= len;
+        while (d < -half) d += len;
+      }
+      return d;
+    }
+    function normalizeIndex(v, len) { return ((v % len) + len) % len; }
+    function getNearestIndex() { return normalizeIndex(Math.round(targetPos), stories.length); }
+
+    // Pointer-reactive liquid light highlight on active Liquid Glass card
+    stage.addEventListener('pointermove', (e) => {
+      if (activeStyle !== 'liquid') return;
+      const topEl = cardEls[getNearestIndex()];
+      if (!topEl) return;
+      const r = topEl.getBoundingClientRect();
+      const gx = ((e.clientX - r.left) / r.width) * 100;
+      const gy = ((e.clientY - r.top) / r.height) * 100;
+      topEl.style.setProperty('--gx', `${Math.max(0, Math.min(100, gx))}%`);
+      topEl.style.setProperty('--gy', `${Math.max(0, Math.min(100, gy))}%`);
+    });
+
+    function wireInteractions() {
+      let drag = null;
+      let holdTimer = null;
+
+      stage.onpointerdown = (e) => {
+        const hitCard = e.target.closest('.hero-card');
+        const hitIdx = hitCard ? Number(hitCard.dataset.idx) : null;
+        const centerIdx = getNearestIndex();
+        const isCenter = hitIdx === centerIdx;
+
+        drag = {
+          x: e.clientX, y: e.clientY, lastX: e.clientX, lastT: performance.now(),
+          vx: 0, dx: 0, dy: 0, axis: null, startPos: targetPos,
+          hitIdx, isCenter, pointerId: e.pointerId
+        };
+        stage.setPointerCapture(e.pointerId);
+
+        if (isCenter) {
+          holdTimer = setTimeout(() => {
+            if (drag && !drag.axis) {
+              isPeeking = true;
+              peekTarget = 1;
+              if (cardEls[centerIdx]) cardEls[centerIdx].classList.add('is-peeking');
+            }
+          }, 250);
+        }
+      };
+
+      stage.onpointermove = (e) => {
+        if (!drag) return;
+        const now = performance.now();
+        const dt = Math.max(8, now - drag.lastT);
+        drag.vx = (e.clientX - drag.lastX) / dt;
+        drag.lastX = e.clientX;
+        drag.lastT = now;
+        drag.dx = e.clientX - drag.x;
+        drag.dy = e.clientY - drag.y;
+
+        if (!drag.axis && (Math.abs(drag.dx) > 9 || Math.abs(drag.dy) > 9)) {
+          clearTimeout(holdTimer);
+          if (isPeeking) {
+            isPeeking = false;
+            peekTarget = 0;
+            cardEls.forEach(c => c.classList.remove('is-peeking'));
+          }
+          drag.axis = (drag.isCenter && Math.abs(drag.dy) > Math.abs(drag.dx) * 1.05) ? 'y' : 'x';
+        }
+
+        if (drag.axis === 'x') {
+          const shellW = shell.clientWidth || 390;
+          const sensitivity = shellW > 560 ? 220 : 145;
+          targetPos = drag.startPos - drag.dx / sensitivity;
+        } else if (drag.axis === 'y') {
+          activeVertOffset = drag.dy;
+          activeVertTilt = drag.dx * 0.04;
+          haloSave.classList.toggle('show', drag.dy < -18);
+          haloPass.classList.toggle('show', drag.dy > 18);
+          haloSave.classList.toggle('hot', drag.dy < -88);
+          haloPass.classList.toggle('hot', drag.dy > 92);
+        }
+      };
+
+      const finish = () => {
+        clearTimeout(holdTimer);
+        if (!drag) return;
+        const { axis, dy, vx, hitIdx, isCenter } = drag;
+        drag = null;
+        haloSave.classList.remove('show', 'hot');
+        haloPass.classList.remove('show', 'hot');
+
+        if (isPeeking) {
+          isPeeking = false;
+          peekTarget = 0;
+          cardEls.forEach(c => c.classList.remove('is-peeking'));
+          return;
+        }
+
+        if (!axis) {
+          if (hitIdx !== null && !isCenter) {
+            const off = cyclicOffset(hitIdx, targetPos, stories.length);
+            targetPos = Math.round(targetPos + off);
+          } else if (isCenter) {
+            openUnfoldReader(stories[getNearestIndex()]);
+          }
+          return;
+        }
+
+        if (axis === 'x') {
+          const flickDelta = Math.max(-2.4, Math.min(2.4, -vx * 1.55));
+          targetPos = Math.round(targetPos + flickDelta);
+          return;
+        }
+
+        if (axis === 'y') {
+          const centerIdx = getNearestIndex();
+          const curStory = stories[centerIdx];
+          if (dy < -88) {
+            const wasSaved = saved.has(curStory.id);
+            saved.add(curStory.id);
+            liked.add(curStory.id);
+            syncSavedBadge(true);
+            if (cardEls[centerIdx]) cardEls[centerIdx].classList.add('is-saved');
+            activeVertOffset = 0;
+            activeVertTilt = 0;
+            targetPos = Math.round(targetPos) + 1;
+            showUndo('已收藏', () => {
+              if (!wasSaved) saved.delete(curStory.id);
+              syncSavedBadge(false);
+              targetPos = Math.round(targetPos) - 1;
+              if (cardEls[centerIdx]) cardEls[centerIdx].classList.toggle('is-saved', saved.has(curStory.id));
+            });
+          } else if (dy > 92 && stories.length > 3) {
+            const removed = stories.splice(centerIdx, 1)[0];
+            activeVertOffset = 0;
+            activeVertTilt = 0;
+            targetPos = normalizeIndex(centerIdx, stories.length);
+            currentPos = targetPos;
+            buildDeck();
+            showUndo('已隱藏', () => {
+              stories.splice(centerIdx, 0, removed);
+              targetPos = centerIdx;
+              currentPos = centerIdx;
+              buildDeck();
+            });
+          } else {
+            activeVertOffset = 0;
+            activeVertTilt = 0;
+          }
+        }
+      };
+
+      stage.onpointerup = finish;
+      stage.onpointercancel = finish;
+    }
+
+    let wheelSnapTimer = null;
+    stage.addEventListener('wheel', (e) => {
+      if (unfoldView.classList.contains('open') || savedMask.classList.contains('open')) return;
+      e.preventDefault();
+      const delta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+      targetPos += delta / 320;
+      clearTimeout(wheelSnapTimer);
+      wheelSnapTimer = setTimeout(() => { targetPos = Math.round(targetPos); }, 140);
+    }, { passive: false });
+
+    window.addEventListener('keydown', (e) => {
+      if (unfoldView.classList.contains('open')) { if (e.key === 'Escape') closeUnfoldReader(); return; }
+      if (savedMask.classList.contains('open')) { if (e.key === 'Escape') savedMask.classList.remove('open'); return; }
+      if (e.key === 'ArrowRight') { e.preventDefault(); targetPos = Math.round(targetPos) + 1; }
+      if (e.key === 'ArrowLeft') { e.preventDefault(); targetPos = Math.round(targetPos) - 1; }
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openUnfoldReader(stories[getNearestIndex()]); }
+    });
+
+    function openUnfoldReader(story) {
+      if (!story) return;
+      const isSaved = saved.has(story.id);
+      const isLiked = liked.has(story.id);
+
+      unfoldView.innerHTML = `
+        <div class="unfold-top" id="unfoldGrip">
+          <div class="unfold-grip"></div>
+          <div class="unfold-bar">
+            <button type="button" class="text-btn" id="unfoldBack">← 收回</button>
+            <span>${story.source}</span>
+          </div>
+        </div>
+        <div class="unfold-scroll">
+          <div class="unfold-inner">
+            ${story.image ? `<div class="unfold-hero" style="background-image:url('${story.image}')"></div>` : ''}
+            <div style="font-size:12px;font-weight:600;color:var(--accent);letter-spacing:0.08em">${story.topic} · 約 ${story.readTime}</div>
+            <h1 class="unfold-title">${story.title}</h1>
+            <div style="display:flex;justify-content:space-between;padding:11px 14px;border:1px solid var(--line);border-radius:10px;font-size:13px;margin-bottom:24px">
+              <span>${story.source}</span>
+              <a href="#" style="color:var(--accent);font-weight:600;text-decoration:none" onclick="event.preventDefault(); alert('前往原始見證：${story.source}');">原始見證 ↗</a>
+            </div>
+            ${story.paragraphs.map(p => `<p class="unfold-p">${p}</p>`).join('')}
+          </div>
+        </div>
+        <div class="unfold-foot">
+          <div class="unfold-foot-inner">
+            <button type="button" class="act-btn" id="uLike">${isLiked ? '✓ 感興趣' : '感興趣'}</button>
+            <button type="button" class="act-btn primary" id="uSave">${isSaved ? '✓ 已收藏' : '收藏這篇'}</button>
+          </div>
+        </div>
+      `;
+      unfoldView.style.transform = '';
+      unfoldView.setAttribute('aria-hidden', 'false');
+      unfoldView.classList.add('open');
+
+      unfoldView.querySelector('#unfoldBack').onclick = closeUnfoldReader;
+      unfoldView.querySelector('#uLike').onclick = () => {
+        if (liked.has(story.id)) liked.delete(story.id); else liked.add(story.id);
+        openUnfoldReader(story);
+      };
+      unfoldView.querySelector('#uSave').onclick = () => {
+        if (saved.has(story.id)) saved.delete(story.id); else saved.add(story.id);
+        syncSavedBadge(true);
+        cardEls.forEach((el, idx) => el.classList.toggle('is-saved', saved.has(stories[idx].id)));
+        openUnfoldReader(story);
+      };
+
+      const grip = unfoldView.querySelector('#unfoldGrip');
+      let gDrag = null;
+      grip.addEventListener('pointerdown', (e) => {
+        if (e.target.closest('button')) return;
+        gDrag = { y: e.clientY, dy: 0 };
+        grip.setPointerCapture(e.pointerId);
+        unfoldView.classList.add('dragging');
+      });
+      grip.addEventListener('pointermove', (e) => {
+        if (!gDrag) return;
+        gDrag.dy = Math.max(0, e.clientY - gDrag.y);
+        const sc = Math.max(0.8, 1 - gDrag.dy / 780);
+        unfoldView.style.transform = `translateY(${gDrag.dy}px) scale(${sc})`;
+      });
+      const endGrip = () => {
+        if (!gDrag) return;
+        const dy = gDrag.dy;
+        gDrag = null;
+        unfoldView.classList.remove('dragging');
+        if (dy > 85) closeUnfoldReader();
+        else unfoldView.style.transform = '';
+      };
+      grip.addEventListener('pointerup', endGrip);
+      grip.addEventListener('pointercancel', endGrip);
+    }
+
+    function closeUnfoldReader() {
+      unfoldView.style.transform = '';
+      unfoldView.classList.remove('open');
+      unfoldView.setAttribute('aria-hidden', 'true');
+    }
+
+    function openSavedDrawer() {
+      const list = INITIAL_STORIES.filter(s => saved.has(s.id));
+      savedBody.innerHTML = !list.length
+        ? `<p style="color:var(--ink-3);font-size:13.5px;text-align:center;margin-top:64px">還沒有收藏的故事</p>`
+        : list.map(s => `
+            <button type="button" class="saved-row" data-open-id="${s.id}">
+              <div class="saved-thumb" style="${s.image ? `background-image:url('${s.image}')` : ''}">${s.image ? '' : '見'}</div>
+              <div>
+                <div style="font-size:11px;color:var(--ink-3)">${s.topic} · ${s.source}</div>
+                <div style="font-size:15.5px;font-weight:600;margin-top:2px">${s.title}</div>
+              </div>
+            </button>
+          `).join('');
+      savedBody.querySelectorAll('[data-open-id]').forEach(btn => {
+        btn.onclick = () => {
+          savedMask.classList.remove('open');
+          openUnfoldReader(INITIAL_STORIES.find(x => x.id === btn.dataset.openId));
+        };
+      });
+      savedMask.classList.add('open');
+    }
+    savedBtn.onclick = openSavedDrawer;
+    document.getElementById('closeSaved').onclick = () => savedMask.classList.remove('open');
+    savedMask.onclick = (e) => { if (e.target === savedMask) savedMask.classList.remove('open'); };
+
+    devToggle.onclick = () => {
+      const on = document.body.classList.toggle('phone-preview');
+      devToggle.textContent = on ? '🖥️ 全幅' : '📱 390px';
+    };
+
+    function tick() {
+      posVel = (posVel + (targetPos - currentPos) * 0.16) * 0.72;
+      currentPos += posVel;
+      if (Math.abs(targetPos - currentPos) < 0.0005 && Math.abs(posVel) < 0.0005) { currentPos = targetPos; posVel = 0; }
+      peekCur += (peekTarget - peekCur) * 0.16;
+
+      const shellW = shell.clientWidth || 390;
+      const isDesktop = shellW > 560;
+      const cardW = Math.min(shellW * 0.88, 432);
+      const spreadX = isDesktop ? cardW * 0.44 : cardW * 0.19;
+      const angleStep = isDesktop ? 6.8 : 5.2;
+      const dropY = isDesktop ? 16 : 12;
+
+      const len = stories.length;
+      const nearestIdx = normalizeIndex(Math.round(currentPos), len);
+
+      for (let i = 0; i < cardEls.length; i++) {
+        const el = cardEls[i];
+        const offset = cyclicOffset(i, currentPos, len);
+        const absO = Math.abs(offset);
+        if (absO > 3.6) { el.style.opacity = '0'; el.style.pointerEvents = 'none'; continue; }
+
+        const isTop = i === nearestIdx && absO < 0.5;
+        const curtainPush = isTop ? 0 : Math.sign(offset) * peekCur * (isDesktop ? 110 : 62);
+        let tx = offset * spreadX + curtainPush;
+        let ty = absO * absO * dropY + (isTop ? -6 : 6);
+        let rot = offset * angleStep + (isTop ? 0 : Math.sign(offset) * peekCur * 4);
+        let sc = isTop ? 1 + peekCur * 0.032 : Math.max(0.84, 0.965 - absO * 0.035 - peekCur * 0.03);
+
+        if (isTop && activeVertOffset !== 0) {
+          ty += activeVertOffset;
+          tx += activeVertTilt * 3;
+          rot += activeVertTilt;
+          sc = Math.max(0.92, 1 - Math.abs(activeVertOffset) / 1400);
+        }
+
+        const opacity = absO > 2.8 ? Math.max(0, 1 - (absO - 2.8) * 1.25) : 1;
+        el.classList.toggle('is-top', isTop);
+        el.classList.toggle('is-near', !isTop && absO <= 1.45);
+        el.classList.toggle('is-mid', !isTop && absO > 1.45 && absO <= 2.35);
+        el.classList.toggle('is-far', !isTop && absO > 2.35);
+        el.style.pointerEvents = absO < 3.1 ? 'auto' : 'none';
+        el.style.opacity = opacity.toFixed(3);
+        el.style.zIndex = String(Math.round(50 - absO * 10));
+        el.style.transform = `translate3d(${tx.toFixed(1)}px, ${ty.toFixed(1)}px, 0) rotate(${rot.toFixed(2)}deg) scale(${sc.toFixed(3)})`;
+      }
+
+      requestAnimationFrame(tick);
+    }
+
+    buildDeck();
+    tick();
+    showStyleCaption('polaroid');
+  </script>
 </body>
 </html>
