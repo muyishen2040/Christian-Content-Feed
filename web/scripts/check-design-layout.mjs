@@ -18,56 +18,210 @@ try {
     });
     const response = await page.goto(baseUrl, { waitUntil: "networkidle" });
     assert.equal(response?.status(), 200, `HTTP 200 at ${width}px`);
-    await page.getByRole("heading", { name: "為你挑選的故事" }).waitFor();
-    await page.locator('[data-testid="testimony-card"]').nth(3).waitFor();
-    assert.equal(await page.locator('[data-testid="testimony-card"]').count(), 4);
-    assert.equal(await page.locator(".story-cover").count(), 4);
-    assert.equal(await page.getByText("所有故事與圖片均為示意", { exact: false }).count(), 1);
+    await page.getByTestId("wide-fan-shell").waitFor();
+    await page.locator('[data-testid="testimony-card"]').first().waitFor();
+
+    // Dismiss the optional welcome overlay so the full-screen wide-fan stage is visible
+    const skipWelcome = page.getByRole("button", { name: "略過，直接探索" });
+    if (await skipWelcome.isVisible()) {
+      await skipWelcome.click();
+    }
+
+    const shell = page.getByTestId("wide-fan-shell");
+    assert.equal(
+      await shell.getAttribute("data-feed-style"),
+      "polaroid",
+      `Default style must be 典藏底片 (polaroid) at ${width}px`,
+    );
+
+    const cardCount = await page
+      .locator('[data-testid="testimony-card"]')
+      .count();
+    assert.ok(cardCount >= 4, `Expected at least 4 cards at ${width}px`);
+    assert.equal(
+      await page.getByText("所有故事與圖片均為示意", { exact: false }).count(),
+      1,
+    );
 
     const layout = await page.evaluate(() => {
       const viewport = window.innerWidth;
-      const overflowing = [...document.querySelectorAll("body *")]
-        .filter((el) => el.getBoundingClientRect().right > viewport + 2)
-        .slice(0, 8)
-        .map((el) => ({ name: el.tagName.toLowerCase(), right: Math.round(el.getBoundingClientRect().right) }));
-      const backgrounds = [...document.querySelectorAll(".story-cover")].map((el) => getComputedStyle(el).backgroundImage);
-      const hasBackground = backgrounds.length === 4 && backgrounds.every((value) => value !== "none") && new Set(backgrounds).size === 4;
-      return { viewport, scrollWidth: document.documentElement.scrollWidth, overflowing, hasBackground, backgrounds };
+      const activeCard = document.querySelector('[data-fan-card-active="true"]');
+      const activeRect = activeCard?.getBoundingClientRect();
+      const headerRect = document
+        .querySelector(".wf-corner-header")
+        ?.getBoundingClientRect();
+      const covers = [...document.querySelectorAll(".story-cover")];
+      const backgrounds = covers.map(
+        (el) => getComputedStyle(el).backgroundImage,
+      );
+      const hasBackground =
+        backgrounds.length >= 4 &&
+        backgrounds.every((value) => value !== "none");
+      return {
+        viewport,
+        scrollWidth: document.documentElement.scrollWidth,
+        activeFits:
+          Boolean(activeRect) &&
+          activeRect.left >= -2 &&
+          activeRect.right <= viewport + 2,
+        headerFits:
+          Boolean(headerRect) &&
+          headerRect.left >= -2 &&
+          headerRect.right <= viewport + 2,
+        hasBackground,
+      };
     });
-    assert.ok(layout.scrollWidth <= width + 1 && layout.overflowing.length === 0,
-      `Horizontal overflow at ${width}px: ${JSON.stringify(layout)}`);
-    assert.ok(layout.hasBackground, "All four cards require a background image");
+    assert.ok(
+      layout.scrollWidth <= width + 1 && layout.activeFits && layout.headerFits,
+      `Layout overflow at ${width}px: ${JSON.stringify(layout)}`,
+    );
+    assert.ok(layout.hasBackground, "All story cards require a cover visual");
+
+    await page.screenshot({
+      path: `${output}/feed-${width}.png`,
+      fullPage: false,
+      animations: "disabled",
+    });
+
+    // Unfold active card into full-screen reader and verify focus + save toggle
+    const activeCard = page.locator('[data-fan-card-active="true"]').first();
+    await activeCard.click();
+    await page.getByTestId("unfold-reader").waitFor();
+    await page.waitForFunction(
+      () =>
+        document.activeElement?.getAttribute("data-testid") === "unfold-close",
+    );
 
     const buttons = page.getByRole("group", { name: /的回饋/ }).first();
     const save = buttons.getByRole("button", { name: "收藏" });
     assert.equal(await save.getAttribute("aria-pressed"), "false");
     await save.click();
-    assert.equal(await buttons.getByRole("button", { name: "已收藏" }).getAttribute("aria-pressed"), "true");
+    assert.equal(
+      await buttons.getByRole("button", { name: "已收藏" }).getAttribute("aria-pressed"),
+      "true",
+    );
     await buttons.getByRole("button", { name: "已收藏" }).click();
     assert.equal(await save.getAttribute("aria-pressed"), "false");
 
-    await page.screenshot({ path: `${output}/feed-${width}.png`, fullPage: true, animations: "disabled" });
-    const first = page.locator('[data-testid="story-open"]').first();
-    await first.click();
+    await page.keyboard.press("Escape");
+    await page.getByTestId("unfold-reader").waitFor({ state: "detached" });
+
+    // Verify dedicated /stories/[id] route still renders cleanly without overflow
+    const storyRes = await page.goto(
+      `${baseUrl}/stories/00000000-0000-4000-8000-000000000101`,
+      { waitUntil: "networkidle" },
+    );
+    assert.equal(storyRes?.status(), 200);
     await page.getByRole("heading", { name: "在新的地方，重新找到盼望" }).waitFor();
-    assert.equal(new URL(page.url()).pathname, "/stories/00000000-0000-4000-8000-000000000101");
-    const articleWidth = await page.evaluate(() => document.documentElement.scrollWidth);
+    const articleWidth = await page.evaluate(
+      () => document.documentElement.scrollWidth,
+    );
     assert.ok(articleWidth <= width + 1, `Article overflow at ${width}px`);
-    await page.screenshot({ path: `${output}/article-${width}.png`, fullPage: true, animations: "disabled" });
+    await page.screenshot({
+      path: `${output}/article-${width}.png`,
+      fullPage: true,
+      animations: "disabled",
+    });
     await page.getByRole("link", { name: "← 返回故事" }).click();
-    await page.getByRole("heading", { name: "為你挑選的故事" }).waitFor();
-    console.log(`PASS ${width}px: feed, article, images, actions, no overflow`);
+    await page.getByTestId("wide-fan-shell").waitFor();
+    console.log(
+      `PASS ${width}px: wide-fan feed, unfold reader, article, images, actions, no overflow`,
+    );
     await page.close();
   }
-  const page = await browser.newPage({ viewport: { width: 375, height: 820 } });
+
+  // Verify style switcher persistence, scoped keyboard handling, and visible focus outline
+  const page = await browser.newPage({
+    viewport: { width: 375, height: 820 },
+    reducedMotion: "reduce",
+    locale: "zh-TW",
+  });
   await page.goto(baseUrl, { waitUntil: "networkidle" });
-  const first = page.locator('[data-testid="story-open"]').first();
-  await first.focus();
-  assert.ok(await first.evaluate((element) => {
+  const skipWelcome = page.getByRole("button", { name: "略過，直接探索" });
+  if (await skipWelcome.isVisible()) await skipWelcome.click();
+
+  const switcher = page.getByTestId("style-switcher-trigger");
+  await switcher.focus();
+  await page.keyboard.press("Space");
+  await page.getByTestId("style-switcher-popover").waitFor();
+  assert.equal(
+    await page.getByTestId("unfold-reader").count(),
+    0,
+    "Space on focused button must not hijack and unfold a story",
+  );
+  await page.getByTestId("style-option-liquid").click();
+  assert.equal(
+    await page.getByTestId("wide-fan-shell").getAttribute("data-feed-style"),
+    "liquid",
+  );
+  await page.reload({ waitUntil: "networkidle" });
+  await page.locator('[data-fan-card-active="true"]').first().waitFor();
+  assert.equal(
+    await page.getByTestId("wide-fan-shell").getAttribute("data-feed-style"),
+    "liquid",
+    "Chosen style must persist across page reloads",
+  );
+
+  // Switch to book style too, and wait for the popover to close & restore focus to trigger
+  await page.getByTestId("style-switcher-trigger").click();
+  await page.getByTestId("style-option-book").click();
+  await page
+    .getByTestId("style-switcher-popover")
+    .waitFor({ state: "detached" });
+  await page.waitForFunction(
+    () =>
+      document.activeElement?.getAttribute("data-testid") ===
+      "style-switcher-trigger",
+  );
+  assert.equal(
+    await page.getByTestId("wide-fan-shell").getAttribute("data-feed-style"),
+    "book",
+  );
+
+  // Verify visible keyboard focus outline on the active fan card via real Tab navigation
+  // (+ Enter to unfold + Escape focus restoration)
+  const activeCard = page.locator('[data-fan-card-active="true"]').first();
+  for (let step = 0; step < 12; step++) {
+    const onActive = await page.evaluate(
+      () =>
+        document.activeElement?.getAttribute("data-fan-card-active") === "true",
+    );
+    if (onActive) break;
+    await page.keyboard.press("Tab");
+  }
+  assert.ok(
+    await page.evaluate(
+      () =>
+        document.activeElement?.getAttribute("data-fan-card-active") === "true",
+    ),
+    "Tab navigation must reach the active fan card",
+  );
+  const focusDebug = await activeCard.evaluate((element) => {
     const style = getComputedStyle(element);
-    return style.outlineStyle !== "none" && Number.parseFloat(style.outlineWidth) >= 2;
-  }), "Card link needs a visible keyboard focus outline");
-  console.log("PASS: keyboard focus is visible");
+    return {
+      outlineStyle: style.outlineStyle,
+      outlineWidth: style.outlineWidth,
+      focus: element.matches(":focus"),
+      focusVisible: element.matches(":focus-visible"),
+      activeTestId: document.activeElement?.getAttribute("data-testid"),
+    };
+  });
+  assert.ok(
+    focusDebug.outlineStyle !== "none" &&
+      Number.parseFloat(focusDebug.outlineWidth) >= 2,
+    `Active fan card needs a visible keyboard focus outline: ${JSON.stringify(focusDebug)}`,
+  );
+  await page.keyboard.press("Enter");
+  await page.getByTestId("unfold-reader").waitFor();
+  await page.keyboard.press("Escape");
+  await page.getByTestId("unfold-reader").waitFor({ state: "detached" });
+  await page.waitForFunction(
+    () =>
+      document.activeElement?.getAttribute("data-fan-card-active") === "true",
+  );
+  console.log(
+    "PASS: style switcher persistence, scoped keyboard handling, and focus restoration",
+  );
   await page.close();
 } finally {
   await browser.close();
