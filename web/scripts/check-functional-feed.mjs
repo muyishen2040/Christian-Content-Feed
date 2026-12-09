@@ -12,7 +12,10 @@ const stories = Array.from({ length: 6 }, (_, i) => ({
   sourceName: `測試出版者 ${i + 1}`,
   sourceUrl: `https://example.org/story/${i + 1}`,
   ...(i < 2
-    ? { thumbnailUrl: "https://images.example.org/scene.jpg", thumbnailApproved: i === 0 }
+    ? {
+        thumbnailUrl: "https://images.example.org/scene.jpg",
+        thumbnailApproved: i === 0,
+      }
     : {}),
   topics: ["希望"],
   publishedAt: "2026-01-01T00:00:00.000Z",
@@ -43,8 +46,9 @@ async function newPage() {
     locale: "zh-TW",
     reducedMotion: "reduce",
   });
-  await page.route((url) => url.pathname === "/api/saved", (route) =>
-    route.fulfill({ json: { items: [], nextCursor: null } }),
+  await page.route(
+    (url) => url.pathname === "/api/saved",
+    (route) => route.fulfill({ json: { items: [], nextCursor: null } }),
   );
   return page;
 }
@@ -82,66 +86,113 @@ try {
   await page.goto(baseUrl, { waitUntil: "domcontentloaded" });
   await page.getByTestId("feed-loading").waitFor();
   releaseInitialResponse();
-  await page.locator('[data-testid="testimony-card"]').nth(3).waitFor();
-  assert.equal(await page.locator('[data-testid="testimony-card"]').count(), 4);
-  assert.equal(await page.locator(".story-cover--authorized-image").count(), 1);
-  assert.equal(await page.locator(".story-cover--no-image").count(), 3);
-  assert.equal(await page.getByText("精選故事 · 從這裡開始探索").count(), 1);
-  const original = page.getByRole("link", { name: /前往原始見證：測試見證故事 1/ });
-  assert.equal(await original.getAttribute("href"), "https://example.org/story/1");
-  assert.equal(await original.getAttribute("target"), "_blank");
 
-  await page.locator('[data-testid="testimony-card"]').first().scrollIntoViewIfNeeded();
-  await page.waitForTimeout(1500);
-  assert.ok(events.some((event) =>
-    event.eventName === "impression" &&
-    event.testimonyId === stories[0].id &&
-    event.rank === 1 &&
-    event.batchId === uuid(501) &&
-    event.feedVariant === "baseline"
-  ), "At least the first visibly viewed card should emit a batch-attributed impression");
+  // Wide-fan prefetches the second page automatically when fewer than 6 cards
+  // are loaded, so all 6 deduplicated stories settle cleanly.
+  await page.locator('[data-testid="testimony-card"]').nth(5).waitFor();
+  const skipWelcome = page.getByRole("button", { name: "略過，直接探索" });
+  if (await skipWelcome.isVisible()) await skipWelcome.click();
+
+  assert.equal(await page.locator('[data-testid="testimony-card"]').count(), 6);
+  assert.ok(
+    cursors.includes("next-page"),
+    "The next opaque cursor must be sent unchanged",
+  );
+  assert.equal(await page.getByTestId("load-more").count(), 0);
+  assert.equal(await page.locator(".story-cover--authorized-image").count(), 1);
+  assert.equal(await page.locator(".story-cover--no-image").count(), 5);
+  assert.equal(await page.getByText("精選故事 · 從這裡開始探索").count(), 1);
+
+  // Centered first card emits a single batch-attributed impression after 1s
+  await page.waitForTimeout(1400);
+  assert.ok(
+    events.some(
+      (event) =>
+        event.eventName === "impression" &&
+        event.testimonyId === stories[0].id &&
+        event.rank === 1 &&
+        event.batchId === uuid(501) &&
+        event.feedVariant === "baseline",
+    ),
+    "At least the first centered card should emit a batch-attributed impression",
+  );
   assert.equal(
-    events.filter((event) => event.eventName === "impression" && event.testimonyId === stories[0].id).length,
+    events.filter(
+      (event) =>
+        event.eventName === "impression" && event.testimonyId === stories[0].id,
+    ).length,
     1,
     "An already measured story must not emit duplicate impressions",
   );
 
-  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
-  await page.locator('[data-testid="testimony-card"]').nth(5).waitFor();
-  assert.equal(await page.locator('[data-testid="testimony-card"]').count(), 6);
-  assert.ok(cursors.includes("next-page"), "The next opaque cursor must be sent unchanged");
-  assert.equal(await page.getByTestId("load-more").count(), 0);
-  const lastStory = page.locator('[data-testid="story-open"]').nth(5);
-  await lastStory.scrollIntoViewIfNeeded();
-  const beforeArticle = await page.evaluate(() => window.scrollY);
-  assert.ok(beforeArticle > 400, "The deep feed card must require scrolling");
-  await lastStory.click();
-  await page.getByRole("heading", { name: "測試見證故事 6" }).waitFor();
-  assert.equal(await page.getByText("本頁僅提供經審核的摘要。", { exact: false }).count(), 1);
-  assert.equal(await page.locator(".article-paragraph").count(), 0,
-    "Real story source text must never be invented or rehosted");
+  // Unfold the centered first card and verify source attribution + no invented prose
+  await page.locator('[data-fan-card-active="true"]').first().click();
+  await page.getByTestId("unfold-reader").waitFor();
+  const original = page.getByRole("link", {
+    name: /前往原始見證：測試見證故事 1/,
+  });
   assert.equal(
-    await page.getByRole("link", { name: "前往原始見證 ↗" }).getAttribute("href"),
+    await original.getAttribute("href"),
+    "https://example.org/story/1",
+  );
+  assert.equal(await original.getAttribute("target"), "_blank");
+  assert.equal(
+    await page.getByText("本頁僅提供經審核的摘要。", { exact: false }).count(),
+    1,
+  );
+  assert.equal(
+    await page.locator(".wf-unfold-p").count(),
+    0,
+    "Real story source text must never be invented or rehosted",
+  );
+  await page.keyboard.press("Escape");
+  await page.getByTestId("unfold-reader").waitFor({ state: "detached" });
+
+  // Navigate to story 6 on the infinite wide fan (1 step left from card 1 wraps to card 6)
+  await page.keyboard.press("ArrowLeft");
+  await page.waitForFunction(
+    () =>
+      document
+        .querySelector('[data-fan-card-active="true"]')
+        ?.getAttribute("aria-label") === "閱讀故事：測試見證故事 6",
+  );
+  await page.locator('[data-fan-card-active="true"]').first().click();
+  await page.getByTestId("unfold-reader").waitFor();
+  await page.getByRole("heading", { name: "測試見證故事 6" }).waitFor();
+  assert.equal(
+    await page.getByText("本頁僅提供經審核的摘要。", { exact: false }).count(),
+    1,
+  );
+  assert.equal(
+    await page.locator(".wf-unfold-p").count(),
+    0,
+    "Real story source text must never be invented or rehosted",
+  );
+  assert.equal(
+    await page
+      .getByRole("link", { name: /前往原始見證：測試見證故事 6/ })
+      .getAttribute("href"),
     "https://example.org/story/6",
   );
-  await page.getByRole("link", { name: "← 返回故事" }).click();
-  await page.locator('[data-testid="testimony-card"]').nth(5).waitFor();
-  assert.equal(await page.locator('[data-testid="testimony-card"]').count(), 6);
-  try {
-    await page.waitForFunction(() => window.scrollY > 400, null, { timeout: 8000 });
-  } catch {
-    const returnedTo = await page.evaluate(() => ({
-      scrollY: window.scrollY,
-      stored: window.sessionStorage.getItem("testimony-feed:scroll-position"),
-      scrollHeight: document.documentElement.scrollHeight,
-    }));
-    throw new Error(`Feed scroll restoration failed (before ${beforeArticle}, after ${JSON.stringify(returnedTo)})`);
-  }
-  console.log("PASS: page loading, authorized thumbnails, source attribution, measured impressions, deduplicated pagination, article and scroll restore");
+  await page.keyboard.press("Escape");
+  await page.getByTestId("unfold-reader").waitFor({ state: "detached" });
+  assert.equal(
+    await page
+      .locator('[data-fan-card-active="true"]')
+      .first()
+      .getAttribute("aria-label"),
+    "閱讀故事：測試見證故事 6",
+    "Closing the reader must preserve the active card position in the fan",
+  );
+  console.log(
+    "PASS: page loading, authorized thumbnails, source attribution, measured impressions, deduplicated pagination, unfold reader, and position preservation",
+  );
   await page.close();
 
   const empty = await newPage();
-  await empty.route(feedPath, (route) => route.fulfill({ json: payload([], null, 503) }));
+  await empty.route(feedPath, (route) =>
+    route.fulfill({ json: payload([], null, 503) }),
+  );
   await empty.goto(baseUrl);
   await empty.getByTestId("feed-empty").waitFor();
   console.log("PASS: accessible empty state");
@@ -152,7 +203,10 @@ try {
   await failed.route(feedPath, (route) => {
     calls++;
     return calls === 1
-      ? route.fulfill({ status: 503, json: { error: "Simulated unavailable" } })
+      ? route.fulfill({
+          status: 503,
+          json: { error: "Simulated unavailable" },
+        })
       : route.fulfill({ json: payload([0, 1], null, 504) });
   });
   await failed.goto(baseUrl);

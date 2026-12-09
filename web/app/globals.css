@@ -640,7 +640,7 @@ a {
 }
 .feedback-notice {
   position: fixed;
-  z-index: 30;
+  z-index: 120;
   bottom: 20px;
   left: 50%;
   transform: translateX(-50%);
@@ -655,6 +655,9 @@ a {
   border-radius: 8px;
   box-shadow: 0 8px 24px #1a241b26;
   font-size: 14px;
+}
+body:has(.wf-unfold-view) .feedback-notice {
+  bottom: 88px;
 }
 .feedback-notice button {
   min-height: 44px;

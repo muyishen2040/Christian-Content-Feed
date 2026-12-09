@@ -169,9 +169,24 @@ try {
     "book",
   );
 
-  // Verify visible keyboard focus outline on the active fan card + Enter to unfold + Escape focus restore
+  // Verify visible keyboard focus outline on the active fan card via real Tab navigation
+  // (+ Enter to unfold + Escape focus restoration)
   const activeCard = page.locator('[data-fan-card-active="true"]').first();
-  await activeCard.focus();
+  for (let step = 0; step < 12; step++) {
+    const onActive = await page.evaluate(
+      () =>
+        document.activeElement?.getAttribute("data-fan-card-active") === "true",
+    );
+    if (onActive) break;
+    await page.keyboard.press("Tab");
+  }
+  assert.ok(
+    await page.evaluate(
+      () =>
+        document.activeElement?.getAttribute("data-fan-card-active") === "true",
+    ),
+    "Tab navigation must reach the active fan card",
+  );
   assert.ok(
     await activeCard.evaluate((element) => {
       const style = getComputedStyle(element);

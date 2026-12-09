@@ -33,10 +33,33 @@ const undoGate = new Promise((resolve) => {
   releaseUndo = resolve;
 });
 
+async function focusAndOpenStory(page, title) {
+  await page.locator('[data-fan-card-active="true"]').first().focus();
+  for (let i = 0; i < 8; i++) {
+    const label = await page
+      .locator('[data-fan-card-active="true"]')
+      .first()
+      .getAttribute("aria-label");
+    if (label === `閱讀故事：${title}`) break;
+    await page.keyboard.press("ArrowRight");
+    await page.waitForTimeout(80);
+  }
+  await page.waitForFunction(
+    (expected) =>
+      document
+        .querySelector('[data-fan-card-active="true"]')
+        ?.getAttribute("aria-label") === expected,
+    `閱讀故事：${title}`,
+  );
+  await page.locator('[data-fan-card-active="true"]').first().click();
+  await page.getByTestId("unfold-reader").waitFor();
+}
+
 try {
   const page = await browser.newPage({
     viewport: { width: 375, height: 820 },
     locale: "zh-TW",
+    reducedMotion: "reduce",
   });
   await page.route("**/api/feed**", async (route) => {
     if (new URL(route.request().url()).pathname !== "/api/feed")
@@ -108,9 +131,18 @@ try {
   });
 
   await page.goto(baseUrl);
-  const first = page.getByRole("group", { name: "測試故事 1的回饋" });
-  await first.getByRole("button", { name: "收藏", exact: true }).click();
-  await first.getByRole("button", { name: "已收藏" }).waitFor();
+  await page.locator('[data-testid="testimony-card"]').nth(5).waitFor();
+  const skipWelcome = page.getByRole("button", { name: "略過，直接探索" });
+  if (await skipWelcome.isVisible()) await skipWelcome.click();
+
+  // Save story 1 inside unfolded reader -> verify persistence on /saved across reload
+  await focusAndOpenStory(page, "測試故事 1");
+  const firstGroup = page.getByRole("group", { name: "測試故事 1的回饋" });
+  await firstGroup.getByRole("button", { name: "收藏", exact: true }).click();
+  await firstGroup.getByRole("button", { name: "已收藏" }).waitFor();
+  await page.keyboard.press("Escape");
+  await page.getByTestId("unfold-reader").waitFor({ state: "detached" });
+
   await page.getByRole("link", { name: "我的收藏" }).click();
   await page.getByTestId("saved-grid").waitFor();
   await page.reload();
@@ -135,55 +167,59 @@ try {
   await page.getByTestId("saved-grid").waitFor();
   await page.getByRole("link", { name: "← 返回故事" }).click();
   await page.waitForURL(baseUrl + "/");
-  await first.waitFor();
-  await page.evaluate(() => window.scrollTo({ top: 600, behavior: "instant" }));
-  await page.waitForFunction(() => window.scrollY > 0);
-  const scrollBeforeHide = await page.evaluate(() => window.scrollY);
-  await first.getByRole("button", { name: "不適合我" }).click();
-  await first.waitFor({ state: "detached" });
-  const scrollAfterHide = await page.evaluate(() => window.scrollY);
-  assert.ok(
-    scrollBeforeHide > 0 && scrollAfterHide > 0,
-    `hiding a story must not reset the feed to the top (before ${scrollBeforeHide}, after ${scrollAfterHide})`,
+  await page.locator('[data-testid="testimony-card"]').nth(5).waitFor();
+
+  // Dismiss story 1 -> hides cleanly across deduplicated 6-card deck -> undo restores it
+  await focusAndOpenStory(page, "測試故事 1");
+  await firstGroup.getByRole("button", { name: "不適合我" }).click();
+  await page.getByTestId("unfold-reader").waitFor({ state: "detached" });
+  await page
+    .locator('[aria-label="閱讀故事：測試故事 1"]')
+    .waitFor({ state: "detached" });
+  assert.equal(
+    await page.locator('[aria-label="閱讀故事：測試故事 1"]').count(),
+    0,
   );
-  assert.equal(await first.count(), 0);
-  await page.getByRole("button", { name: "載入更多故事" }).click();
-  await page.getByText("測試故事 6").waitFor();
-  assert.equal(await first.count(), 0);
+  assert.equal(
+    await page.locator('[aria-label="閱讀故事：測試故事 6"]').count(),
+    1,
+  );
   await page.getByRole("button", { name: "復原" }).click();
-  await first.waitFor();
-  const second = page.getByRole("group", { name: "測試故事 2的回饋" });
+  await page.locator('[aria-label="閱讀故事：測試故事 1"]').waitFor();
+
+  // Open story 2 -> verify 503 recovery on Interested, idempotent retry on Save, and delayed undo race safety
+  await focusAndOpenStory(page, "測試故事 2");
+  const secondGroup = page.getByRole("group", { name: "測試故事 2的回饋" });
   failNext = true;
-  await second.getByRole("button", { name: "感興趣" }).click();
+  await secondGroup.getByRole("button", { name: "感興趣" }).click();
   await page.getByRole("alert").filter({ hasText: "無法更新" }).waitFor();
   assert.equal(
-    await second
+    await secondGroup
       .getByRole("button", { name: "感興趣" })
       .getAttribute("aria-pressed"),
     "false",
   );
-  await second.getByRole("button", { name: "感興趣" }).click();
-  await second.getByRole("button", { name: "感興趣", pressed: true }).waitFor();
-  assert.equal(
-    await second.getByRole("button", { name: "感興趣" }).isDisabled(),
-    true,
-  );
-  assert.equal(
-    await second
-      .getByRole("button", { name: "感興趣" })
-      .getAttribute("aria-pressed"),
-    "true",
-  );
+  await secondGroup.getByRole("button", { name: "感興趣" }).click();
+  const interestedBtn = secondGroup.getByRole("button", {
+    name: /感興趣/,
+    pressed: true,
+  });
+  await interestedBtn.waitFor();
+  assert.equal(await interestedBtn.isDisabled(), true);
+  assert.equal(await interestedBtn.getAttribute("aria-pressed"), "true");
+
   failAfterCommit = true;
-  await second.getByRole("button", { name: "收藏", exact: true }).click();
+  await secondGroup.getByRole("button", { name: "收藏", exact: true }).click();
   await page.getByRole("alert").filter({ hasText: "無法更新" }).waitFor();
-  await second.getByRole("button", { name: "收藏", exact: true }).click();
-  await second.getByRole("button", { name: "已收藏" }).waitFor();
+  await secondGroup.getByRole("button", { name: "收藏", exact: true }).click();
+  await secondGroup.getByRole("button", { name: "已收藏" }).waitFor();
   assert.equal(
     requestIds.at(-1),
     requestIds.at(-2),
     "retry must reuse the original request ID",
   );
+
+  // Trigger delayed undo of story 2's save while marking story 1 Interested
   holdUndo = true;
   const undoRequest = page.waitForRequest(
     (request) =>
@@ -192,10 +228,21 @@ try {
   );
   await page.getByRole("button", { name: "復原" }).click();
   await undoRequest;
-  await first.getByRole("button", { name: "感興趣" }).click();
-  await first.getByRole("button", { name: "感興趣", pressed: true }).waitFor();
+  await page.keyboard.press("Escape");
+  await page.getByTestId("unfold-reader").waitFor({ state: "detached" });
+
+  await focusAndOpenStory(page, "測試故事 1");
+  await firstGroup.getByRole("button", { name: "感興趣" }).click();
+  await firstGroup
+    .getByRole("button", { name: /感興趣/, pressed: true })
+    .waitFor();
   releaseUndo();
-  await second.getByRole("button", { name: "收藏", exact: true }).waitFor();
+
+  // Verify delayed undo reverted story 2's save without erasing story 1's newer undo notice
+  await page.keyboard.press("Escape");
+  await page.getByTestId("unfold-reader").waitFor({ state: "detached" });
+  await focusAndOpenStory(page, "測試故事 2");
+  await secondGroup.getByRole("button", { name: "收藏", exact: true }).waitFor();
   assert.equal(
     await page.getByRole("button", { name: "復原" }).count(),
     1,
