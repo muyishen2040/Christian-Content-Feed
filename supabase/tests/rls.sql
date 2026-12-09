@@ -63,6 +63,11 @@ BEGIN
  EXCEPTION WHEN insufficient_privilege THEN NULL;
  END;
  BEGIN
+   PERFORM processed_body FROM public.testimonies;
+   RAISE EXCEPTION 'anon unexpectedly read processed testimony body';
+ EXCEPTION WHEN insufficient_privilege THEN NULL;
+ END;
+ BEGIN
    PERFORM content_hash FROM public.testimonies;
    RAISE EXCEPTION 'anon unexpectedly read internal content hash';
  EXCEPTION WHEN insufficient_privilege THEN NULL;
@@ -85,6 +90,11 @@ BEGIN
  BEGIN
    PERFORM body FROM public.testimonies;
    RAISE EXCEPTION 'authenticated user unexpectedly read testimony body';
+ EXCEPTION WHEN insufficient_privilege THEN NULL;
+ END;
+ BEGIN
+   PERFORM processed_body FROM public.testimonies;
+   RAISE EXCEPTION 'authenticated user unexpectedly read processed testimony body';
  EXCEPTION WHEN insufficient_privilege THEN NULL;
  END;
  IF (SELECT count(*) FROM public.user_profiles) <> 1
