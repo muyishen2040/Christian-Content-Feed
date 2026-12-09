@@ -170,22 +170,20 @@ try {
   await page.locator('[data-testid="testimony-card"]').nth(5).waitFor();
 
   // Dismiss story 1 -> hides cleanly across deduplicated 6-card deck -> undo restores it
+  const fanCard1 = page.locator(
+    '[data-fan-index][aria-label="閱讀故事：測試故事 1"]',
+  );
+  const fanCard6 = page.locator(
+    '[data-fan-index][aria-label="閱讀故事：測試故事 6"]',
+  );
   await focusAndOpenStory(page, "測試故事 1");
   await firstGroup.getByRole("button", { name: "不適合我" }).click();
   await page.getByTestId("unfold-reader").waitFor({ state: "detached" });
-  await page
-    .locator('[aria-label="閱讀故事：測試故事 1"]')
-    .waitFor({ state: "detached" });
-  assert.equal(
-    await page.locator('[aria-label="閱讀故事：測試故事 1"]').count(),
-    0,
-  );
-  assert.equal(
-    await page.locator('[aria-label="閱讀故事：測試故事 6"]').count(),
-    1,
-  );
+  await fanCard1.waitFor({ state: "detached" });
+  assert.equal(await fanCard1.count(), 0);
+  assert.equal(await fanCard6.count(), 1);
   await page.getByRole("button", { name: "復原" }).click();
-  await page.locator('[aria-label="閱讀故事：測試故事 1"]').waitFor();
+  await fanCard1.waitFor();
 
   // Open story 2 -> verify 503 recovery on Interested, idempotent retry on Save, and delayed undo race safety
   await focusAndOpenStory(page, "測試故事 2");
