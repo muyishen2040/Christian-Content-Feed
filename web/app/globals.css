@@ -1340,6 +1340,12 @@ a {
   }
 }
 
+.wf-backdrop {
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+
 /* Floating Corner Chrome (zero header bar stealing vertical card height) */
 .wf-corner-header {
   position: absolute;

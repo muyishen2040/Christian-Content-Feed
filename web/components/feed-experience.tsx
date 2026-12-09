@@ -441,201 +441,212 @@ export function FeedExperience() {
         <div className="wf-liq-blob wf-liq-3" />
       </div>
 
-      {/* Semantic page title (hidden visually so canvas stays clean & full-screen) */}
-      <h1 className="visually-hidden">為你挑選的故事</h1>
+      {/* Background stage container marked inert while reading dialog is open */}
+      <div
+        className="wf-backdrop"
+        inert={Boolean(unfoldedEntry)}
+        aria-hidden={Boolean(unfoldedEntry) || undefined}
+      >
+        {/* Semantic page title (hidden visually so canvas stays clean & full-screen) */}
+        <h1 className="visually-hidden">為你挑選的故事</h1>
 
-      {/* Floating Minimal Corner Chrome */}
-      <header className="wf-corner-header">
-        <Link
-          href="/"
-          className="wf-corner-brand"
-          aria-label="見證故事，探索動態"
-        >
-          <i aria-hidden="true" />
-          <span>見證</span>
-        </Link>
-
-        <nav className="wf-corner-actions" aria-label="主要導覽">
-          <StyleSwitcherOrb />
+        {/* Floating Minimal Corner Chrome */}
+        <header className="wf-corner-header">
           <Link
-            href="/saved"
-            className="wf-float-icon"
-            aria-label="我的收藏"
-            data-testid="nav-saved"
+            href="/"
+            className="wf-corner-brand"
+            aria-label="見證故事，探索動態"
           >
-            <Bookmark size={17} strokeWidth={1.75} aria-hidden="true" />
-            {savedStories.length > 0 ? (
-              <span className="wf-float-badge" aria-hidden="true">
-                {savedStories.length}
-              </span>
-            ) : null}
+            <i aria-hidden="true" />
+            <span>見證</span>
           </Link>
-          <Link
-            href="/personalize"
-            className="wf-float-icon"
-            aria-label="調整推薦"
-            data-testid="nav-personalize"
-          >
-            <SlidersHorizontal
-              size={17}
-              strokeWidth={1.75}
-              aria-hidden="true"
-            />
-          </Link>
-        </nav>
-      </header>
 
-      {/* Optional dismissible welcome overlay for first-time visitors */}
-      <div className="wf-welcome-overlay">
-        <WelcomePrompt />
-      </div>
-
-      {safetyState === "support" ? (
-        <aside className="wf-floating-banner" role="status">
-          如果你正經歷艱難時刻，除了閱讀故事，也可以尋求身邊可信任的人陪伴與支持。
-        </aside>
-      ) : null}
-
-      {savedError ? (
-        <div
-          className="wf-floating-banner wf-floating-banner--error"
-          role="alert"
-        >
-          <span>{savedError}</span>
-          <button type="button" onClick={() => void refreshSaved()}>
-            重試
-          </button>
-        </div>
-      ) : null}
-
-      {entries[0]?.feedVariant === "baseline" ? (
-        <p className="visually-hidden">精選故事 · 從這裡開始探索</p>
-      ) : null}
-
-      {/* Main Wide-Fan Stage / Loading / Error / Empty States */}
-      {!hasLoaded && (status === "loading" || status === "idle") ? (
-        <main
-          id="feed"
-          className="wf-state-wrap"
-          role="status"
-          aria-live="polite"
-          data-testid="feed-loading"
-        >
-          <div className="wf-skeleton-card" aria-hidden="true" />
-          <p className="wf-state-caption">正在準備故事…</p>
-        </main>
-      ) : entries.length === 0 && status === "error" ? (
-        <main id="feed" className="wf-state-wrap" data-testid="feed-error">
-          <div className="wf-state-card" role="alert">
-            <h2>暫時無法取得故事</h2>
-            <p>{error}</p>
-            <button
-              type="button"
-              className="ui-button ui-button--primary"
-              onClick={() => void loadMore()}
+          <nav className="wf-corner-actions" aria-label="主要導覽">
+            <StyleSwitcherOrb />
+            <Link
+              href="/saved"
+              className="wf-float-icon"
+              aria-label="我的收藏"
+              data-testid="nav-saved"
             >
-              重試載入
+              <Bookmark size={17} strokeWidth={1.75} aria-hidden="true" />
+              {savedStories.length > 0 ? (
+                <span className="wf-float-badge" aria-hidden="true">
+                  {savedStories.length}
+                </span>
+              ) : null}
+            </Link>
+            <Link
+              href="/personalize"
+              className="wf-float-icon"
+              aria-label="調整推薦"
+              data-testid="nav-personalize"
+            >
+              <SlidersHorizontal
+                size={17}
+                strokeWidth={1.75}
+                aria-hidden="true"
+              />
+            </Link>
+          </nav>
+        </header>
+
+        {/* Optional dismissible welcome overlay for first-time visitors */}
+        <div className="wf-welcome-overlay">
+          <WelcomePrompt />
+        </div>
+
+        {safetyState === "support" ? (
+          <aside className="wf-floating-banner" role="status">
+            如果你正經歷艱難時刻，除了閱讀故事，也可以尋求身邊可信任的人陪伴與支持。
+          </aside>
+        ) : null}
+
+        {savedError ? (
+          <div
+            className="wf-floating-banner wf-floating-banner--error"
+            role="alert"
+          >
+            <span>{savedError}</span>
+            <button type="button" onClick={() => void refreshSaved()}>
+              重試
             </button>
           </div>
-        </main>
-      ) : hasLoaded && count === 0 ? (
-        <main id="feed" className="wf-state-wrap" data-testid="feed-empty">
-          <div className="wf-state-card">
-            <h2>
-              {entries.length > 0
-                ? "這些故事已暫時隱藏"
-                : "目前沒有可顯示的故事"}
-            </h2>
-            <p>
-              {entries.length > 0
-                ? "你可以復原上次操作，或稍後再回來看看新的見證。"
-                : "請稍後再來看看。"}
-            </p>
-            {nextCursor ? (
+        ) : null}
+
+        {entries[0]?.feedVariant === "baseline" ? (
+          <p className="visually-hidden">精選故事 · 從這裡開始探索</p>
+        ) : null}
+
+        {/* Main Wide-Fan Stage / Loading / Error / Empty States */}
+        {!hasLoaded && (status === "loading" || status === "idle") ? (
+          <main
+            id="feed"
+            className="wf-state-wrap"
+            role="status"
+            aria-live="polite"
+            data-testid="feed-loading"
+          >
+            <div className="wf-skeleton-card" aria-hidden="true" />
+            <p className="wf-state-caption">正在準備故事…</p>
+          </main>
+        ) : entries.length === 0 && status === "error" ? (
+          <main id="feed" className="wf-state-wrap" data-testid="feed-error">
+            <div className="wf-state-card" role="alert">
+              <h2>暫時無法取得故事</h2>
+              <p>{error}</p>
               <button
                 type="button"
                 className="ui-button ui-button--primary"
                 onClick={() => void loadMore()}
               >
-                載入更多故事
+                重試載入
               </button>
-            ) : null}
-          </div>
-        </main>
-      ) : (
-        <main
-          id="feed"
-          ref={stageRef}
-          className="wf-fan-stage"
-          aria-label="探索見證卡片"
-          onPointerDown={handleStagePointerDown}
-          onPointerMove={handleStagePointerMove}
-          onPointerUp={finishStagePointer}
-          onPointerCancel={finishStagePointer}
-        >
-          {visibleEntries.map((entry, index) => {
-            const story = entry.story;
-            const isSaved = Boolean(feedback[story.id]?.saved);
-            const isTop = index === safeActiveIndex;
-            const offset = cyclicOffset(index, safeActiveIndex, count);
-            const absO = Math.abs(offset);
-            const depthBand = isTop
-              ? "top"
-              : absO <= 1.45
-                ? "near"
-                : absO <= 2.35
-                  ? "mid"
-                  : "far";
-
-            return (
-              <WideFanCard
-                key={story.id}
-                story={story}
-                index={index}
-                rank={story.rank || index + 1}
-                styleId={styleId}
-                saved={isSaved}
-                isTop={isTop}
-                depthBand={depthBand}
-                isPeeking={peekingIndex === index}
-                onCardRef={(el) => {
-                  cardRefs.current[index] = el;
-                }}
-              />
-            );
-          })}
-        </main>
-      )}
-
-      {/* Silent Vertical Toss Halos (only appear while dragging UP/DOWN) */}
-      <div ref={haloSaveRef} className="wf-toss-halo top" aria-hidden="true">
-        <Bookmark size={21} fill="currentColor" strokeWidth={1.75} />
-      </div>
-      <div ref={haloPassRef} className="wf-toss-halo bottom" aria-hidden="true">
-        <X size={21} strokeWidth={2} />
-      </div>
-
-      {/* Quiet bottom micro-footer (support link + mock notice + optional load-more button) */}
-      <footer className="wf-micro-footer">
-        {isMock ? (
-          <span className="wf-micro-note" role="note">
-            開發預覽：所有故事與圖片均為示意
-          </span>
-        ) : null}
-        {nextCursor && status !== "loading" ? (
-          <button
-            type="button"
-            className="wf-micro-link"
-            data-testid="load-more"
-            onClick={() => void loadMore()}
+            </div>
+          </main>
+        ) : hasLoaded && count === 0 ? (
+          <main id="feed" className="wf-state-wrap" data-testid="feed-empty">
+            <div className="wf-state-card">
+              <h2>
+                {entries.length > 0
+                  ? "這些故事已暫時隱藏"
+                  : "目前沒有可顯示的故事"}
+              </h2>
+              <p>
+                {entries.length > 0
+                  ? "你可以復原上次操作，或稍後再回來看看新的見證。"
+                  : "請稍後再來看看。"}
+              </p>
+              {nextCursor ? (
+                <button
+                  type="button"
+                  className="ui-button ui-button--primary"
+                  onClick={() => void loadMore()}
+                >
+                  載入更多故事
+                </button>
+              ) : null}
+            </div>
+          </main>
+        ) : (
+          <main
+            id="feed"
+            ref={stageRef}
+            className="wf-fan-stage"
+            aria-label="探索見證卡片"
+            onPointerDown={handleStagePointerDown}
+            onPointerMove={handleStagePointerMove}
+            onPointerUp={finishStagePointer}
+            onPointerCancel={finishStagePointer}
           >
-            載入更多故事
-          </button>
-        ) : null}
-        <Link href="/support" className="wf-micro-link">
-          現在需要幫助？
-        </Link>
-      </footer>
+            {visibleEntries.map((entry, index) => {
+              const story = entry.story;
+              const isSaved = Boolean(feedback[story.id]?.saved);
+              const isTop = index === safeActiveIndex;
+              const offset = cyclicOffset(index, safeActiveIndex, count);
+              const absO = Math.abs(offset);
+              const depthBand = isTop
+                ? "top"
+                : absO <= 1.45
+                  ? "near"
+                  : absO <= 2.35
+                    ? "mid"
+                    : "far";
+
+              return (
+                <WideFanCard
+                  key={story.id}
+                  story={story}
+                  index={index}
+                  rank={story.rank || index + 1}
+                  styleId={styleId}
+                  saved={isSaved}
+                  isTop={isTop}
+                  depthBand={depthBand}
+                  isPeeking={peekingIndex === index}
+                  onCardRef={(el) => {
+                    cardRefs.current[index] = el;
+                  }}
+                />
+              );
+            })}
+          </main>
+        )}
+
+        {/* Silent Vertical Toss Halos (only appear while dragging UP/DOWN) */}
+        <div ref={haloSaveRef} className="wf-toss-halo top" aria-hidden="true">
+          <Bookmark size={21} fill="currentColor" strokeWidth={1.75} />
+        </div>
+        <div
+          ref={haloPassRef}
+          className="wf-toss-halo bottom"
+          aria-hidden="true"
+        >
+          <X size={21} strokeWidth={2} />
+        </div>
+
+        {/* Quiet bottom micro-footer (support link + mock notice + optional load-more button) */}
+        <footer className="wf-micro-footer">
+          {isMock ? (
+            <span className="wf-micro-note" role="note">
+              開發預覽：所有故事與圖片均為示意
+            </span>
+          ) : null}
+          {nextCursor && status !== "loading" ? (
+            <button
+              type="button"
+              className="wf-micro-link"
+              data-testid="load-more"
+              onClick={() => void loadMore()}
+            >
+              載入更多故事
+            </button>
+          ) : null}
+          <Link href="/support" className="wf-micro-link">
+            現在需要幫助？
+          </Link>
+        </footer>
+      </div>
 
       {/* Seamless Unfold Full-Screen Reading View */}
       <UnfoldStoryReader
