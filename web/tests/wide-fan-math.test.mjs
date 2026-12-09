@@ -3,9 +3,13 @@ import { test } from "node:test";
 import {
   chineseVolumeNumeral,
   computeFanSlot,
+  createWheelStepTracker,
   cyclicOffset,
   normalizeIndex,
+  resolveHorizontalDragTarget,
   shouldHandleFanKey,
+  stepCriticallyDamped,
+  stepExponential,
 } from "../lib/wide-fan-math.ts";
 
 test("normalizeIndex wraps positive, negative, and empty lengths", () => {
@@ -179,4 +183,84 @@ test("chineseVolumeNumeral formats 1..10 in traditional numerals and falls back 
   assert.equal(chineseVolumeNumeral(10), "拾");
   assert.equal(chineseVolumeNumeral(11), "11");
   assert.equal(chineseVolumeNumeral(0), "壹");
+});
+
+test("stepCriticallyDamped converges monotonically with zero overshoot across 60Hz and 120Hz", () => {
+  for (const dt of [1 / 60, 1 / 120]) {
+    let val = 0;
+    let vel = 0;
+    let prev = val;
+    let settled = false;
+    for (let frame = 0; frame < 180; frame++) {
+      const next = stepCriticallyDamped(val, vel, 1, dt, 0.135);
+      assert.ok(
+        next.value >= prev - 1e-9,
+        "Critically damped spring must not oscillate backward",
+      );
+      assert.ok(
+        next.value <= 1,
+        `Critically damped spring must never overshoot target (got ${next.value})`,
+      );
+      prev = next.value;
+      val = next.value;
+      vel = next.velocity;
+      if (next.settled) {
+        settled = true;
+        break;
+      }
+    }
+    assert.equal(settled, true);
+    assert.equal(val, 1);
+    assert.equal(vel, 0);
+  }
+});
+
+test("stepExponential converges smoothly without overshoot", () => {
+  let val = 0;
+  for (let i = 0; i < 90; i++) {
+    val = stepExponential(val, 1, 1 / 60, 0.09);
+    assert.ok(val <= 1);
+  }
+  assert.equal(val, 1);
+});
+
+test("resolveHorizontalDragTarget commits deliberate drags and ignores tiny jitter", () => {
+  assert.equal(resolveHorizontalDragTarget(2, 2.08, 0), 2);
+  assert.equal(resolveHorizontalDragTarget(2, 2.3, 0), 3);
+  assert.equal(resolveHorizontalDragTarget(2, 1.7, 0), 1);
+  assert.equal(resolveHorizontalDragTarget(2, 2.1, -1.2), 3);
+});
+
+test("createWheelStepTracker advances cleanly on wheel notches and absorbs trackpad inertia tails", () => {
+  const track = createWheelStepTracker();
+
+  // Single discrete mouse wheel notch advances immediately by +1
+  assert.equal(track({ deltaX: 0, deltaY: 100, deltaMode: 0, nowMs: 1000 }), 1);
+  // Rapid duplicate tick inside cooldown is ignored
+  assert.equal(track({ deltaX: 0, deltaY: 100, deltaMode: 0, nowMs: 1050 }), 0);
+
+  // Trackpad two-finger swipe with long decaying inertia tail produces exactly 1 step
+  const trackpad = createWheelStepTracker();
+  const tailSamples = [24, 34, 30, 26, 22, 18, 14, 10, 7, 4, 2];
+  const steps = tailSamples.map((d, i) =>
+    trackpad({ deltaX: d, deltaY: 0, deltaMode: 0, nowMs: 2000 + i * 16 }),
+  );
+  assert.deepEqual(
+    steps.filter((s) => s !== 0),
+    [1],
+    "Trackpad swipe + momentum tail must step once with no double-jump",
+  );
+
+  // Reversing direction responds promptly without waiting out the full tail
+  assert.equal(
+    trackpad({ deltaX: -65, deltaY: 0, deltaMode: 0, nowMs: 2500 }),
+    -1,
+  );
+
+  // Line-mode wheel (deltaMode = 1, e.g. Firefox) normalizes cleanly
+  const lineTrack = createWheelStepTracker();
+  assert.equal(
+    lineTrack({ deltaX: 0, deltaY: 3, deltaMode: 1, nowMs: 3000 }),
+    1,
+  );
 });

@@ -85,10 +85,15 @@ export function OnboardingForm() {
 
   return (
     <form
-      className="onboarding-form"
+      className="sp-surface-card onboarding-form"
       onSubmit={(event) => void submit(event)}
       noValidate
     >
+      <div className="sp-book-spine" aria-hidden="true">
+        <span />
+        <span />
+        <span />
+      </div>
       <div className="onboarding-form-intro">
         <p className="onboarding-kicker">01 / 你的故事，從這裡開始</p>
         <h1>最近，有什麼放在心上？</h1>

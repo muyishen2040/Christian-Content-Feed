@@ -11,9 +11,13 @@ import { UnfoldStoryReader } from "./unfold-story-reader";
 import { WelcomePrompt } from "./welcome-prompt";
 import {
   computeFanSlot,
+  createWheelStepTracker,
   cyclicOffset,
   normalizeIndex,
+  resolveHorizontalDragTarget,
   shouldHandleFanKey,
+  stepCriticallyDamped,
+  stepExponential,
 } from "@/lib/wide-fan-math";
 
 export function FeedExperience() {
@@ -56,6 +60,7 @@ export function FeedExperience() {
   const peekCurRef = useRef(0);
   const vertOffsetRef = useRef(0);
   const vertTiltRef = useRef(0);
+  const isDraggingXRef = useRef(false);
   const countRef = useRef(count);
   const activeIdxRef = useRef(0);
 
@@ -113,15 +118,18 @@ export function FeedExperience() {
     setUnfoldedStoryId(entry.story.id);
   };
 
-  // 60fps spring loop for wide bottom-pivoted infinite fan
+  // Frame-rate-independent critically-damped loop (zero overshoot, zero shake)
   useEffect(() => {
     if (count === 0) return;
     let rafId = 0;
+    let lastFrameMs = performance.now();
     const reducedMotion =
       typeof window !== "undefined" &&
       window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-    const tick = () => {
+    const tick = (nowMs: number) => {
+      const dt = (nowMs - lastFrameMs) / 1000;
+      lastFrameMs = nowMs;
       const len = countRef.current;
       if (len > 0) {
         if (reducedMotion) {
@@ -129,20 +137,21 @@ export function FeedExperience() {
           posVelRef.current = 0;
           peekCurRef.current = peekTargetRef.current;
         } else {
-          posVelRef.current =
-            (posVelRef.current +
-              (targetPosRef.current - currentPosRef.current) * 0.16) *
-            0.72;
-          currentPosRef.current += posVelRef.current;
-          if (
-            Math.abs(targetPosRef.current - currentPosRef.current) < 0.0005 &&
-            Math.abs(posVelRef.current) < 0.0005
-          ) {
-            currentPosRef.current = targetPosRef.current;
-            posVelRef.current = 0;
-          }
-          peekCurRef.current +=
-            (peekTargetRef.current - peekCurRef.current) * 0.16;
+          const stepped = stepCriticallyDamped(
+            currentPosRef.current,
+            posVelRef.current,
+            targetPosRef.current,
+            dt,
+            isDraggingXRef.current ? 0.042 : 0.135,
+          );
+          currentPosRef.current = stepped.value;
+          posVelRef.current = stepped.velocity;
+          peekCurRef.current = stepExponential(
+            peekCurRef.current,
+            peekTargetRef.current,
+            dt,
+            0.09,
+          );
         }
 
         const shellW = shellRef.current?.clientWidth || 390;
@@ -176,7 +185,7 @@ export function FeedExperience() {
           el.style.pointerEvents = slot.pointerEvents;
           el.style.opacity = slot.opacity.toFixed(3);
           el.style.zIndex = String(slot.zIndex);
-          el.style.transform = `translate3d(${slot.tx.toFixed(1)}px, ${slot.ty.toFixed(1)}px, 0) rotate(${slot.rot.toFixed(2)}deg) scale(${slot.scale.toFixed(3)})`;
+          el.style.transform = `translate3d(${slot.tx.toFixed(2)}px, ${slot.ty.toFixed(2)}px, 0) rotate(${slot.rot.toFixed(3)}deg) scale(${slot.scale.toFixed(4)})`;
         }
       }
       rafId = window.requestAnimationFrame(tick);
@@ -215,28 +224,28 @@ export function FeedExperience() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [count, recordEvent, unfoldedStoryId, visibleEntries]);
 
-  // Wheel / trackpad horizontal or vertical browsing on the fan stage
+  // Wheel / trackpad browsing: clean integer stepping with momentum-tail
+  // absorption so cards glide smoothly without wobbling or snapping back on stop.
   useEffect(() => {
     const stage = stageRef.current;
     if (!stage || count === 0) return;
-    let snapTimer: number | null = null;
+    const trackWheel = createWheelStepTracker();
     const onWheel = (event: WheelEvent) => {
       if (unfoldedStoryId) return;
       event.preventDefault();
-      const delta =
-        Math.abs(event.deltaX) > Math.abs(event.deltaY)
-          ? event.deltaX
-          : event.deltaY;
-      targetPosRef.current += delta / 320;
-      if (snapTimer !== null) window.clearTimeout(snapTimer);
-      snapTimer = window.setTimeout(() => {
-        targetPosRef.current = Math.round(targetPosRef.current);
-      }, 140);
+      const step = trackWheel({
+        deltaX: event.deltaX,
+        deltaY: event.deltaY,
+        deltaMode: event.deltaMode,
+        nowMs: performance.now(),
+      });
+      if (step !== 0) {
+        targetPosRef.current = Math.round(targetPosRef.current) + step;
+      }
     };
     stage.addEventListener("wheel", onWheel, { passive: false });
     return () => {
       stage.removeEventListener("wheel", onWheel);
-      if (snapTimer !== null) window.clearTimeout(snapTimer);
     };
   }, [count, unfoldedStoryId]);
 
@@ -349,6 +358,7 @@ export function FeedExperience() {
     }
 
     if (drag.axis === "x") {
+      isDraggingXRef.current = true;
       const shellW = shellRef.current?.clientWidth || 390;
       const sensitivity = shellW > 560 ? 220 : 145;
       targetPosRef.current = drag.startPos - drag.dx / sensitivity;
@@ -370,6 +380,7 @@ export function FeedExperience() {
     const drag = dragRef.current;
     if (!drag) return;
     dragRef.current = null;
+    isDraggingXRef.current = false;
     clearHalos();
 
     if (isPeekingRef.current) {
@@ -394,8 +405,11 @@ export function FeedExperience() {
     }
 
     if (drag.axis === "x") {
-      const flickDelta = Math.max(-2.4, Math.min(2.4, -drag.vx * 1.55));
-      targetPosRef.current = Math.round(targetPosRef.current + flickDelta);
+      targetPosRef.current = resolveHorizontalDragTarget(
+        drag.startPos,
+        targetPosRef.current,
+        drag.vx,
+      );
       return;
     }
 

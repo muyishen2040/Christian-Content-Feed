@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { Bookmark } from "lucide-react";
 import { useFeedSession } from "./feed-session-provider";
 import { TestimonyCard } from "./ui/testimony-card";
 import { FeedbackActions } from "./ui/feedback-actions";
@@ -9,16 +10,17 @@ export function SavedExperience() {
   const feed = useFeedSession();
   if (feed.savedLoading)
     return (
-      <p className="feed-state" role="status">
-        正在載入收藏…
-      </p>
+      <div className="sp-surface-card sp-empty-card" role="status">
+        <p className="sp-lead-copy">正在載入收藏…</p>
+      </div>
     );
   if (feed.savedError)
     return (
-      <div className="feed-state" role="alert">
-        <p>{feed.savedError}</p>
+      <div className="sp-surface-card sp-empty-card" role="alert">
+        <p className="sp-lead-copy">{feed.savedError}</p>
         <button
-          className="ui-button ui-button--secondary"
+          type="button"
+          className="sp-btn sp-btn--secondary"
           onClick={() => void feed.refreshSaved()}
         >
           重試
@@ -27,17 +29,25 @@ export function SavedExperience() {
     );
   if (!feed.savedStories.length)
     return (
-      <div className="feed-state">
-        <h2>還沒有收藏的故事</h2>
-        <p>遇到想再讀的故事時，可以點選書籤。</p>
-        <Link className="ui-button ui-button--primary" href="/">
+      <div className="sp-surface-card sp-empty-card">
+        <div className="sp-empty-medallion" aria-hidden="true">
+          <Bookmark size={22} strokeWidth={1.6} />
+        </div>
+        <h2 className="sp-empty-title">還沒有收藏的故事</h2>
+        <p className="sp-lead-copy">
+          遇到想再讀的故事時，可以點選書籤或將卡片往上輕推收藏。
+        </p>
+        <Link className="sp-btn sp-btn--primary" href="/">
           探索故事
         </Link>
       </div>
     );
   return (
     <>
-      <div className="story-grid" data-testid="saved-grid">
+      <div className="sp-saved-bar">
+        <span>共收藏 {feed.savedStories.length} 篇見證</span>
+      </div>
+      <div className="sc-grid" data-testid="saved-grid">
         {feed.savedStories.map((story, index) => {
           const state = feed.feedback[story.id] ?? {
             reaction: null,
@@ -82,7 +92,7 @@ export function SavedExperience() {
         })}
       </div>
       {feed.dataSource === "mock" ? (
-        <p className="feed-disclaimer">開發預覽：收藏僅保留於本次瀏覽。</p>
+        <p className="sp-footnote">開發預覽：收藏僅保留於本次瀏覽。</p>
       ) : null}
     </>
   );
