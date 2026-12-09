@@ -1,14 +1,35 @@
 # Content pipeline
 
-Source-specific importers for approved sources. They produce JSON batches shaped like the Supabase `sources` and `testimonies` tables (MUY-12). Importers never write to a database and never publish anything (`loader.py` is the only writer, see below): every row is `review_status = pending`, `rights_status = pending`, `publication_status = draft`.
+Source-specific importers for approved sources. They produce JSON batches shaped like the Supabase `sources` and `testimonies` tables (MUY-12). Importers never write to a database and never publish anything: every row is `review_status = pending`, `rights_status = pending`, `publication_status = draft`.
 
 ## Testimony text
 
 Keep the original article text for review and downstream processing. Preserve source attribution, the original URL and review status. Keep full text in private working files or a restricted database, and out of Git, public fixtures and logs.
 
-The current schema has one nullable `testimonies.body` text column, which can hold the original extracted text. For the future schema, consider a separate `processed_body` column for cleaned and formatted text. Keep `body` unchanged so the processed version can be compared with the original. The new column needs a schema and pipeline change; it does not exist yet.
+The MUY-51 migration keeps the original extracted text in `testimonies.body` and adds `processed_body` for formatted text. Both columns are private. The public `published_testimonies` view still serves metadata.
 
-The public `published_testimonies` view exposes metadata only, not `body`. Full-text reading requires a separately reviewed API and UI. This guidance does not modify the database, importers or app.
+### Add article text to staging drafts
+
+This workflow supports the existing 水深之處 and 東湖禮拜堂 HTML drafts. Either teammate can ask Codex or Claude Code to run the same commands. First use the metadata loader if a draft does not exist. Confirm permission for storing the article text before preparing a real batch. Publication and embedding require their own review.
+
+1. Create a private working directory such as `pipeline/work/`. Make `inputs.json` a JSON array of 1–50 staging draft IDs, external IDs, or exact source URLs. For example, `["luke54-900001", "donghu-910001"]` uses fictional IDs.
+2. In your local shell, set `SUPABASE_URL` to the staging API URL and load the staging `SUPABASE_SECRET_KEY` from your normal secret store. A legacy `SUPABASE_SERVICE_ROLE_KEY` also works. Keep keys out of command arguments, chat, and working files.
+3. Prepare a packet and generate a private HTML review. Open the HTML locally and check the original against the processed text, including paragraph breaks, heading levels, personal details, and completeness. Use the reason labels to identify drafts that need extra review. The command honors robots.txt and refuses redirects, ambiguous pages, or extraction outside the expected article container.
+
+```sh
+python -m pipeline.testimony_text prepare pipeline/work/inputs.json --out pipeline/work/articles.json --confirm-host ejvymlkjxcupnkxtzdtv.supabase.co --confirm-storage-rights
+python -m pipeline.testimony_text preview pipeline/work/articles.json --out pipeline/work/review.html
+```
+
+The JSON includes the extractor version and the source and draft IDs. Preparation can report a failed article while still producing a packet for the rest of the batch. Formatting preserves the original words. If you adjust paragraph breaks or Markdown headings in `processed_body`, generate a fresh preview with a new filename. Keep `body` unchanged. Review each selected row and copy the SHA-256 from the preview. Rows marked `held` or `failed` stay out of the write.
+
+4. After the MUY-51 migration is deployed to staging, apply the selected rows. Pass one `--select` per reviewed external ID. Keep the ID-only results with the batch for a rerun or handoff.
+
+```sh
+python -m pipeline.testimony_text apply pipeline/work/articles.json --reviewed-sha256 REVIEWED_SHA256 --select luke54-900001 --confirm-host ejvymlkjxcupnkxtzdtv.supabase.co --confirm-storage-rights
+```
+
+The command fills empty text fields on existing drafts only. If either field is already populated, the draft changed, or the record is no longer eligible, it reports a skip. Existing text, review, rights and publication status stay intact. The same workflow applies to each later batch.
 
 ## Work boundaries
 
@@ -170,7 +191,7 @@ Run against the staging project from MUY-46 after its migrations are applied. Us
 
 Not yet written: our own summaries and topic tags, and OCR for the Canaan PDFs (MUY-49).
 
-Article-text extraction and enrichment are follow-up work and are not part of the loader.
+Use the separate article-text workflow above to fill existing drafts.
 
 ## Tests
 

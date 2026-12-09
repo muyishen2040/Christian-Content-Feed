@@ -169,9 +169,10 @@ class RestStore:
         self.timeout = timeout
         self._headers = {
             "apikey": service_key,
-            "Authorization": f"Bearer {service_key}",
             "Content-Type": "application/json",
         }
+        if not service_key.startswith("sb_secret_"):
+            self._headers["Authorization"] = f"Bearer {service_key}"
 
     def _request(self, method: str, path: str, body: object | None = None, prefer: str | None = None):
         headers = dict(self._headers)
