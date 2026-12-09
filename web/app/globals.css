@@ -1633,6 +1633,7 @@ body:has(.wf-unfold-view) .feedback-notice {
   display: flex;
   flex-direction: column;
   will-change: transform, opacity;
+  transition-property: none;
   user-select: none;
   touch-action: none;
   background: var(--wf-surface);
