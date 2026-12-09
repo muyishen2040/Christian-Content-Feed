@@ -18,18 +18,16 @@ export function StoryReadingView({ storyId }: { storyId: string }) {
 
   if (!story) {
     return (
-      <main className="article-layout">
-        <Link href="/" scroll={false} className="article-back">
+      <main className="sp-main sp-main--narrow">
+        <Link href="/" scroll={false} className="sp-back-link">
           ← 返回故事
         </Link>
-        <div className="feed-state" role="status">
-          <h1>無法載入這則故事</h1>
-          <p>目前沒有這則故事的完整資料。請回到動態重新開啟。</p>
-          <Link
-            className="ui-button ui-button--primary"
-            href="/"
-            scroll={false}
-          >
+        <div className="sp-surface-card sp-empty-card" role="status">
+          <h1 className="sp-empty-title">無法載入這則故事</h1>
+          <p className="sp-lead-copy">
+            目前沒有這則故事的完整資料。請回到動態重新開啟。
+          </p>
+          <Link className="sp-btn sp-btn--primary" href="/" scroll={false}>
             返回故事動態
           </Link>
         </div>
@@ -44,74 +42,97 @@ export function StoryReadingView({ storyId }: { storyId: string }) {
   const paragraphs = story.isMock
     ? (mockArticleParagraphs[story.id] ?? [])
     : [];
+  const topicLabel = story.topics[0] ?? "生命見證";
 
   return (
-    <main className="article-layout">
-      <Link href="/" scroll={false} className="article-back">
+    <main className="sp-main sp-main--article">
+      <Link href="/" scroll={false} className="sp-back-link">
         ← 返回故事
       </Link>
-      <div
-        className={`article-cover ${visual.className}`}
-        style={
-          visual.backgroundImage
-            ? { backgroundImage: visual.backgroundImage }
-            : undefined
-        }
-        role="img"
-        aria-label={
-          visual.hasImage
-            ? "故事氣氛示意圖片，非見證人物或場景的實況照"
-            : "文字閱讀封面"
-        }
-      >
-        {visual.hasImage && (
-          <span className="article-cover-label">示意影像 · 非見證實況</span>
-        )}
-      </div>
-      <article className="article-content">
-        <p className="article-eyebrow">
-          {story.isMock
-            ? "生命故事　·　虛構示例"
-            : `生命故事　·　${story.sourceName}`}
-        </p>
-        <h1 className="article-title">{story.title}</h1>
-        <p className="article-lead">{story.summary}</p>
-        <div className="article-rule" aria-hidden="true" />
-        {paragraphs.map((paragraph, index) => (
-          <p key={index} className="article-paragraph">
-            {paragraph}
-          </p>
-        ))}
-        {story.isMock ? (
-          <aside className="article-notice">
-            這篇是為展示閱讀介面而撰寫的虛構內容，非真實人物見證。
-            正式版僅呈現已確認使用權的內容，並提供原始來源。
-          </aside>
-        ) : (
-          <p className="article-source">
-            本頁僅提供經審核的摘要。請前往原始網站閱讀完整見證。
-          </p>
-        )}
-        {story.sourceUrl ? (
-          <a
-            className="article-original"
-            href={story.sourceUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            onClick={() => {
-              if (entry) session.recordEvent(entry, "click");
-            }}
+
+      <article className="sp-surface-card sp-article-sheet">
+        <div className="sp-book-spine" aria-hidden="true">
+          <span />
+          <span />
+          <span />
+        </div>
+
+        <div className="sp-article-cover-frame">
+          <div
+            className={`sp-article-cover ${visual.className}`}
+            style={
+              visual.backgroundImage
+                ? { backgroundImage: visual.backgroundImage }
+                : undefined
+            }
+            role="img"
+            aria-label={
+              visual.hasImage
+                ? "故事氣氛示意圖片，非見證人物或場景的實況照"
+                : "文字閱讀封面"
+            }
           >
-            前往原始見證 ↗
-          </a>
-        ) : (
-          <p className="article-source">目前沒有真實來源連結</p>
-        )}
+            {visual.hasImage ? (
+              <span className="sp-article-cover-tag">
+                示意影像 · 非見證實況
+              </span>
+            ) : null}
+          </div>
+        </div>
+
+        <div className="sp-article-body">
+          <p className="sp-kicker">
+            {story.isMock
+              ? `${topicLabel} · 虛構示例`
+              : `${topicLabel} · ${story.sourceName}`}
+          </p>
+          <h1 className="sp-article-title">{story.title}</h1>
+
+          <div className="sp-source-bar">
+            <span>來源：{story.sourceName}</span>
+            {story.sourceUrl ? (
+              <a
+                className="sp-source-bar-link"
+                href={story.sourceUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={() => {
+                  if (entry) session.recordEvent(entry, "click");
+                }}
+              >
+                前往原始見證 ↗
+              </a>
+            ) : (
+              <span className="sp-source-bar-muted">目前沒有真實來源連結</span>
+            )}
+          </div>
+
+          <p className="sp-article-lead">{story.summary}</p>
+          <div className="sp-rule" aria-hidden="true" />
+
+          {paragraphs.map((paragraph, index) => (
+            <p key={index} className="article-paragraph sp-article-paragraph">
+              {paragraph}
+            </p>
+          ))}
+
+          {story.isMock ? (
+            <aside className="sp-notice-box">
+              這篇是為展示閱讀介面而撰寫的虛構內容，非真實人物見證。
+              正式版僅呈現已確認使用權的內容，並提供原始來源。
+            </aside>
+          ) : (
+            <aside className="sp-notice-box">
+              本頁僅提供經審核的摘要。請前往原始網站閱讀完整見證。
+            </aside>
+          )}
+        </div>
       </article>
+
       <Link
         href="/"
         scroll={false}
-        className="article-back article-back--bottom"
+        className="sp-back-link sp-back-link--bottom"
       >
         ← 繼續探索故事
       </Link>

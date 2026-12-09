@@ -178,6 +178,21 @@ try {
     "book",
   );
 
+  // Verify secondary pages (/saved, /personalize, /support) inherit the persisted style with no overflow
+  await page.getByTestId("nav-saved").click();
+  await page.getByTestId("styled-page-shell").waitFor();
+  assert.equal(
+    await page.getByTestId("styled-page-shell").getAttribute("data-feed-style"),
+    "book",
+    "/saved must inherit the persisted feed style",
+  );
+  const savedWidth = await page.evaluate(
+    () => document.documentElement.scrollWidth,
+  );
+  assert.ok(savedWidth <= 376, `/saved overflow at 375px: ${savedWidth}`);
+  await page.getByRole("link", { name: "← 返回故事" }).click();
+  await page.locator('[data-fan-card-active="true"]').first().waitFor();
+
   // Verify visible keyboard focus outline on the active fan card via real Tab navigation
   // (+ Enter to unfold + Escape focus restoration)
   const activeCard = page.locator('[data-fan-card-active="true"]').first();

@@ -191,3 +191,150 @@ export function chineseVolumeNumeral(rank: number): string {
   if (idx < CN_NUMERALS.length) return CN_NUMERALS[idx];
   return String(idx + 1);
 }
+
+// Analytical critically-damped spring (zeta = 1.0): approaches target
+// monotonically with smooth ease-out, zero overshoot, and frame-rate
+// independence across 60Hz / 120Hz / 144Hz displays.
+export function stepCriticallyDamped(
+  current: number,
+  velocity: number,
+  target: number,
+  dtSeconds: number,
+  smoothTime: number,
+): { value: number; velocity: number; settled: boolean } {
+  const dt = Math.min(0.05, Math.max(0.001, dtSeconds));
+  const safeSmooth = Math.max(0.001, smoothTime);
+  const omega = 2 / safeSmooth;
+  const x = omega * dt;
+  const exp = 1 / (1 + x + 0.48 * x * x + 0.235 * x * x * x);
+  const change = current - target;
+  const temp = (velocity + omega * change) * dt;
+  let nextVel = (velocity - omega * temp) * exp;
+  let nextVal = target + (change + temp) * exp;
+
+  // Guard against any numerical overshoot past the target.
+  if (target !== current && target - current > 0 === nextVal > target) {
+    nextVal = target;
+    nextVel = 0;
+  }
+
+  if (Math.abs(target - nextVal) < 0.0004 && Math.abs(nextVel) < 0.002) {
+    return { value: target, velocity: 0, settled: true };
+  }
+
+  return { value: nextVal, velocity: nextVel, settled: false };
+}
+
+export function stepExponential(
+  current: number,
+  target: number,
+  dtSeconds: number,
+  smoothTime: number,
+): number {
+  const dt = Math.min(0.05, Math.max(0.001, dtSeconds));
+  const factor = 1 - Math.exp(-dt / Math.max(0.001, smoothTime));
+  const next = current + (target - current) * factor;
+  return Math.abs(target - next) < 0.001 ? target : next;
+}
+
+export function resolveHorizontalDragTarget(
+  startPos: number,
+  currentTarget: number,
+  velocityPxPerMs: number,
+): number {
+  const base = Math.round(startPos);
+  const moved = currentTarget - base;
+  const flick = Math.max(-2, Math.min(2, -velocityPxPerMs * 0.45));
+  const projected = moved + flick;
+
+  if (Math.abs(projected) < 0.18) {
+    return base;
+  }
+  if (Math.abs(projected) < 1) {
+    return base + Math.sign(projected);
+  }
+  return base + Math.round(projected);
+}
+
+export type WheelStepInput = {
+  deltaX: number;
+  deltaY: number;
+  deltaMode?: number;
+  nowMs: number;
+};
+
+// Converts mouse-wheel notches and trackpad swipes into clean integer card
+// steps (-1 | 0 | 1) while absorbing macOS/Windows momentum tails so cards
+// never wobble while scrolling or snap back a second time on stop.
+export function createWheelStepTracker() {
+  const STEP_THRESHOLD = 54;
+  const COOLDOWN_MS = 230;
+  const IDLE_RESET_MS = 170;
+  const TAIL_WINDOW_MS = 460;
+
+  let accum = 0;
+  let lastDir = 0;
+  let lastEventMs = -Infinity;
+  let lastStepMs = -Infinity;
+  let lastAbsDelta = 0;
+  let absorbingTail = false;
+
+  return function onWheelSample(input: WheelStepInput): -1 | 0 | 1 {
+    const { deltaX, deltaY, deltaMode = 0, nowMs } = input;
+    const raw = Math.abs(deltaX) > Math.abs(deltaY) ? deltaX : deltaY;
+    if (raw === 0) return 0;
+
+    const scale = deltaMode === 1 ? 40 : deltaMode === 2 ? 320 : 1;
+    const delta = raw * scale;
+    const absDelta = Math.abs(delta);
+    const dir = Math.sign(delta) as -1 | 1;
+
+    const sinceLast = nowMs - lastEventMs;
+    const sinceStep = nowMs - lastStepMs;
+    lastEventMs = nowMs;
+
+    if (sinceLast > IDLE_RESET_MS) {
+      accum = 0;
+      absorbingTail = false;
+      lastAbsDelta = 0;
+    }
+
+    if (lastDir !== 0 && dir !== lastDir) {
+      accum = 0;
+      absorbingTail = false;
+      lastAbsDelta = 0;
+    }
+    lastDir = dir;
+
+    if (absorbingTail) {
+      const deliberateRestart =
+        sinceStep >= 180 && absDelta >= 22 && absDelta > lastAbsDelta * 1.45;
+      lastAbsDelta = absDelta;
+
+      if (!deliberateRestart && sinceStep < TAIL_WINDOW_MS) {
+        return 0;
+      }
+      if (sinceStep < COOLDOWN_MS) {
+        return 0;
+      }
+      absorbingTail = false;
+      accum = 0;
+    }
+
+    lastAbsDelta = absDelta;
+    if (sinceStep < COOLDOWN_MS) {
+      return 0;
+    }
+
+    accum += delta;
+    if (Math.abs(accum) >= STEP_THRESHOLD) {
+      const step = Math.sign(accum) as -1 | 1;
+      accum = 0;
+      lastStepMs = nowMs;
+      absorbingTail = true;
+      return step;
+    }
+
+    return 0;
+  };
+}
