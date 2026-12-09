@@ -155,15 +155,24 @@ try {
     "liquid",
   );
   await page.reload({ waitUntil: "networkidle" });
+  await page.locator('[data-fan-card-active="true"]').first().waitFor();
   assert.equal(
     await page.getByTestId("wide-fan-shell").getAttribute("data-feed-style"),
     "liquid",
     "Chosen style must persist across page reloads",
   );
 
-  // Switch to book style too
+  // Switch to book style too, and wait for the popover to close & restore focus to trigger
   await page.getByTestId("style-switcher-trigger").click();
   await page.getByTestId("style-option-book").click();
+  await page
+    .getByTestId("style-switcher-popover")
+    .waitFor({ state: "detached" });
+  await page.waitForFunction(
+    () =>
+      document.activeElement?.getAttribute("data-testid") ===
+      "style-switcher-trigger",
+  );
   assert.equal(
     await page.getByTestId("wide-fan-shell").getAttribute("data-feed-style"),
     "book",
@@ -187,15 +196,20 @@ try {
     ),
     "Tab navigation must reach the active fan card",
   );
+  const focusDebug = await activeCard.evaluate((element) => {
+    const style = getComputedStyle(element);
+    return {
+      outlineStyle: style.outlineStyle,
+      outlineWidth: style.outlineWidth,
+      focus: element.matches(":focus"),
+      focusVisible: element.matches(":focus-visible"),
+      activeTestId: document.activeElement?.getAttribute("data-testid"),
+    };
+  });
   assert.ok(
-    await activeCard.evaluate((element) => {
-      const style = getComputedStyle(element);
-      return (
-        style.outlineStyle !== "none" &&
-        Number.parseFloat(style.outlineWidth) >= 2
-      );
-    }),
-    "Active fan card needs a visible keyboard focus outline",
+    focusDebug.outlineStyle !== "none" &&
+      Number.parseFloat(focusDebug.outlineWidth) >= 2,
+    `Active fan card needs a visible keyboard focus outline: ${JSON.stringify(focusDebug)}`,
   );
   await page.keyboard.press("Enter");
   await page.getByTestId("unfold-reader").waitFor();
