@@ -1,41 +1,35 @@
 # Content pipeline
 
-Source-specific importers for approved sources. They produce JSON batches shaped like the Supabase `sources` and `testimonies` tables (MUY-12). Importers never write to a database and never publish anything: every row is `review_status = pending`, `rights_status = pending`, `publication_status = draft`.
+The content pipeline imports testimonies into Supabase as unpublished drafts. Run the commands below from the repository root. Source importers produce JSON batches for the `sources` and `testimonies` tables. The metadata loader writes drafts with pending review and rights status.
 
 ## Testimony text
 
 Keep the original article text for review and downstream processing. Preserve source attribution, the original URL and review status. Keep full text in private working files or a restricted database, and out of Git, public fixtures and logs.
 
-The MUY-51 migration keeps the original extracted text in `testimonies.body` and adds `processed_body` for formatted text. Both columns are private. The public `published_testimonies` view still serves metadata.
+The `testimonies.body` column holds the original extracted text. The `processed_body` column holds formatted text for editorial review. Both columns are private. The public `published_testimonies` view serves metadata.
 
 ### Add article text to staging drafts
 
-This workflow supports the existing 水深之處 and 東湖禮拜堂 HTML drafts. Either teammate can ask Codex or Claude Code to run the same commands. First use the metadata loader if a draft does not exist. Confirm permission for storing the article text before preparing a real batch. Publication and embedding require their own review.
+Use this workflow with existing staging drafts from 水深之處 and 東湖禮拜堂. For an article that has no draft yet, use the [metadata loader](#metadata-loader) first. Confirm permission to store the article text before preparing a real batch. Publication and embedding require their own review.
 
 1. Create a private working directory such as `pipeline/work/`. Make `inputs.json` a JSON array of 1–50 staging draft IDs, external IDs, or exact source URLs. For example, `["luke54-900001", "donghu-910001"]` uses fictional IDs.
 2. In your local shell, set `SUPABASE_URL` to the staging API URL and load the staging `SUPABASE_SECRET_KEY` from your normal secret store. A legacy `SUPABASE_SERVICE_ROLE_KEY` also works. Keep keys out of command arguments, chat, and working files.
 3. Prepare a packet and generate a private HTML review. Open the HTML locally and check the original against the processed text, including paragraph breaks, heading levels, personal details, and completeness. Use the reason labels to identify drafts that need extra review. The command honors robots.txt and refuses redirects, ambiguous pages, or extraction outside the expected article container.
 
-```sh
-python -m pipeline.testimony_text prepare pipeline/work/inputs.json --out pipeline/work/articles.json --confirm-host ejvymlkjxcupnkxtzdtv.supabase.co --confirm-storage-rights
-python -m pipeline.testimony_text preview pipeline/work/articles.json --out pipeline/work/review.html
-```
+   ```sh
+   python -m pipeline.testimony_text prepare pipeline/work/inputs.json --out pipeline/work/articles.json --confirm-host ejvymlkjxcupnkxtzdtv.supabase.co --confirm-storage-rights
+   python -m pipeline.testimony_text preview pipeline/work/articles.json --out pipeline/work/review.html
+   ```
 
-The JSON includes the extractor version and the source and draft IDs. Preparation can report a failed article while still producing a packet for the rest of the batch. Formatting preserves the original words. If you adjust paragraph breaks or Markdown headings in `processed_body`, generate a fresh preview with a new filename. Keep `body` unchanged. Review each selected row and copy the SHA-256 from the preview. Rows marked `held` or `failed` stay out of the write.
+   The JSON includes the extractor version and the source and draft IDs. Preparation can report a failed article while still producing a packet for the rest of the batch. Formatting preserves the original words. If you adjust paragraph breaks or Markdown headings in `processed_body`, generate a fresh preview with a new filename. Keep `body` unchanged. Review each selected row and copy the SHA-256 from the preview. Rows marked `held` or `failed` stay out of the write.
 
-4. After the MUY-51 migration is deployed to staging, apply the selected rows. Pass one `--select` per reviewed external ID. Keep the ID-only results with the batch for a rerun or handoff.
+4. Apply the selected rows after staging has the [migration that adds `processed_body`](../supabase/migrations/20261209000000_add_processed_testimony_body.sql). Pass one `--select` per reviewed external ID. Keep the ID-only results with the batch for a rerun or handoff.
 
-```sh
-python -m pipeline.testimony_text apply pipeline/work/articles.json --reviewed-sha256 REVIEWED_SHA256 --select luke54-900001 --confirm-host ejvymlkjxcupnkxtzdtv.supabase.co --confirm-storage-rights
-```
+   ```sh
+   python -m pipeline.testimony_text apply pipeline/work/articles.json --reviewed-sha256 REVIEWED_SHA256 --select luke54-900001 --confirm-host ejvymlkjxcupnkxtzdtv.supabase.co --confirm-storage-rights
+   ```
 
-The command fills empty text fields on existing drafts only. If either field is already populated, the draft changed, or the record is no longer eligible, it reports a skip. Existing text, review, rights and publication status stay intact. The same workflow applies to each later batch.
-
-## Work boundaries
-
-[MUY-16](https://linear.app/muyishen4020/issue/MUY-16) covers the metadata loader and its staging verification. [MUY-50](https://linear.app/muyishen4020/issue/MUY-50) adds metadata-only discovery for 水深之處 and 東湖禮拜堂. Its title and description filters do not replace full-article or human review; imported candidates remain unpublished drafts.
-
-[MUY-51](https://linear.app/muyishen4020/issue/MUY-51) covers extracting and preserving permitted HTML article text, safe enrichment of existing drafts, and content-based review. [MUY-49](https://linear.app/muyishen4020/issue/MUY-49) covers Canaan PDF/OCR. Coordinate shared normalization and tagging with [MUY-17](https://linear.app/muyishen4020/issue/MUY-17).
+   The command fills empty text fields on existing drafts only. If either field is already populated, the draft changed, or the record is no longer eligible, it reports a skip. Existing text, review, rights and publication status stay intact. The same workflow applies to each later batch.
 
 ## Working files
 
@@ -117,10 +111,10 @@ python -m pipeline.importers.donghu --out pipeline/work/batch.json
   - sermon, announcement, signup and how-to-testify titles → rejected;
   - everything else is a draft candidate, `import_hint` `likely_testimony` (the title says 見證, or the description is first person) or `needs_review`.
   - This is a keyword filter, not a judgment. A person still reads every candidate.
-- **Rows** are drafts with a placeholder excerpt and no topics. Our own summary and tags are a later step (MUY-49); these importers do not write one.
+- **Rows** are drafts with a placeholder excerpt and no topics. Add article summaries and confirm topic tags during editorial review.
 - If Python reports `CERTIFICATE_VERIFY_FAILED` on macOS, the python.org install is missing its CA bundle: run its `Install Certificates.command`, or set `SSL_CERT_FILE=/etc/ssl/cert.pem` for the run. Do not disable verification.
 
-## Normalize, deduplicate and tag: `enrich.py` (MUY-17)
+## Normalize, deduplicate and tag with `enrich.py`
 
 Runs between an importer and the loader. Input and output are the same batch shape, so `loader.py` accepts the output unchanged. Pure and deterministic (no network, database or clock); running it on its own output changes nothing.
 
@@ -144,7 +138,7 @@ python -m pipeline.enrich pipeline/work/luke54.json --out pipeline/work/luke54.e
 - **Tags**: `taxonomy.py` is a fixed vocabulary (slugs stored in `topics`, Traditional and Simplified labels, keywords matched against the title only). No match leaves `topics` empty and sets the `untagged` flag; topics already set on a row are kept. The vocabulary is proposed and not final.
 - **Safety**: a title that matches the crisis patterns is held out of the batch (id only in `stats.held_for_review`). `review_flags` (`missing_url`, `possible_duplicate`, `untagged`) are advisory and not table columns. A row with body text, an author field, or a status other than pending/draft makes the run refuse. Statuses, hashes, external ids, URLs and rights are never changed, and the loader still forces drafts and skips existing rows. Logs are counts only.
 
-## Loader: `loader.py`
+## Metadata loader
 
 Loads a batch written by an importer (`--out`) into the `sources` and `testimonies` tables.
 
@@ -171,9 +165,9 @@ What it guarantees (each has a test in `tests/test_loader.py`):
 
 To add a source, write an importer that follows `importers/base.py` and register it in `loader.main`'s `adapters` map.
 
-### Hosted staging verification (MUY-16 Definition of Done)
+### Verify the metadata loader on staging
 
-Run against the staging project from MUY-46 after its migrations are applied. Use staging credentials and a **synthetic** batch only (for example `fixtures/canaan_magazine_range_sample.html` via `--from-dir`).
+Run against the [hosted staging database](../docs/staging-database.md) after applying its migrations. Use staging credentials and a **synthetic** batch only (for example `fixtures/canaan_magazine_range_sample.html` via `--from-dir`).
 
 1. Build a synthetic batch. Copy the synthetic fixture to `pipeline/work/saved_pages/range1.html`, then run the importer on that directory:
 
@@ -187,11 +181,7 @@ Run against the staging project from MUY-46 after its migrations are applied. Us
 3. Run `--apply` again. Expect `inserted: 0` and `skipped_existing` equal to the row count; confirm the table row count did not change.
 4. Edit the batch so `stats.complete` is false (or build it with a missing range). Expect `REFUSED` and no new rows.
 5. In the staging dashboard, confirm every loaded row is `pending`/`pending`/`draft` and that none is visible to the anon key.
-6. Record the date, counts and result in the MUY-16 ticket. Do not record keys.
-
-Not yet written: our own summaries and topic tags, and OCR for the Canaan PDFs (MUY-49).
-
-Use the separate article-text workflow above to fill existing drafts.
+6. Record the date, row counts, and result in the verification notes. Keep credentials out of the notes.
 
 ## Tests
 
