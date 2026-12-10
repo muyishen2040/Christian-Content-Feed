@@ -178,6 +178,28 @@ try {
     "book",
   );
 
+  await page.setViewportSize({ width: 320, height: 568 });
+  const bookLayout = await page
+    .locator('[data-fan-card-active="true"]')
+    .evaluate((card) => {
+      const cover = card
+        .querySelector(".bk-visual-col .story-cover")
+        .getBoundingClientRect();
+      const title = card.querySelector(".bk-title").getBoundingClientRect();
+      const summary = card.querySelector(".bk-obi").getBoundingClientRect();
+      return {
+        coverBottom: cover.bottom,
+        titleBottom: title.bottom,
+        summaryTop: summary.top,
+      };
+    });
+  assert.ok(
+    Math.max(bookLayout.coverBottom, bookLayout.titleBottom) <=
+      bookLayout.summaryTop,
+    `Book cover and title must stay above the summary: ${JSON.stringify(bookLayout)}`,
+  );
+  await page.setViewportSize({ width: 375, height: 820 });
+
   // Verify secondary pages (/saved, /personalize, /support) inherit the persisted style with no overflow
   await page.getByTestId("nav-saved").click();
   await page.getByTestId("styled-page-shell").waitFor();
