@@ -37,6 +37,7 @@ export function FeedExperience() {
     savedStories,
     savedLoading,
     savedError,
+    refreshSaved,
     safetyState,
     isMock,
     error,
@@ -686,6 +687,8 @@ export function FeedExperience() {
         saved={Boolean(unfoldedFeedback?.saved)}
         busy={Boolean(unfoldedFeedback?.busy) || savedLoading || !!savedError}
         error={unfoldedFeedback?.error ?? null}
+        savedError={savedError}
+        onRetrySaved={() => void refreshSaved()}
         onClose={() => setUnfoldedStoryId(null)}
         onInterested={() => {
           if (unfoldedEntry)

@@ -38,6 +38,11 @@ from html.parser import HTMLParser
 from pathlib import Path
 from typing import Callable
 
+try:
+    from pipeline.importers.common import PENDING_SUMMARY_MARKER
+except ImportError:
+    from common import PENDING_SUMMARY_MARKER  # type: ignore[no-redef]
+
 CATALOG_BASE = "https://www.canaan.org.tw/code/mag-show.php?range={n}"
 CATALOG_RANGES = range(1, 8)  # ranges 1..7 = issues 1-350
 INDEX_URL = "https://www.canaan.org.tw/experimental/drupal/node/157"
@@ -208,7 +213,7 @@ def to_testimony_row(entry: CatalogEntry) -> dict:
         "content_hash": content_hash(entry),
         "content_type": "testimony",
         "title": entry.title,
-        "excerpt": f"《靈友》第{entry.issue}期（{entry.date}）第{entry.page or '?'}頁。摘要待人工撰寫。",
+        "excerpt": f"《靈友》第{entry.issue}期（{entry.date}）第{entry.page or '?'}頁。{PENDING_SUMMARY_MARKER}",
         "body": None,
         "source_name": SOURCE_NAME,
         "source_url": entry.pdf_url,

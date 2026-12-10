@@ -7,7 +7,11 @@ import {
   PREFERENCE_MODEL_VERSION,
   TESTIMONY_MODEL_VERSION,
 } from "../lib/embedding-model.ts";
-import { createSupabaseRecommendationEngine } from "../lib/recommendation-catalog.ts";
+import {
+  createSupabaseRecommendationEngine,
+  mapPublishedStory,
+  reviewedSummary,
+} from "../lib/recommendation-catalog.ts";
 
 const id = "00000000-0000-4000-8000-000000000001";
 const sourceId = "00000000-0000-4000-8000-000000000002";
@@ -78,4 +82,29 @@ test("adapter sends the exact testimony model/export, falls back on a database e
       { p_ids: [id], p_limit: 5 },
     ],
   );
+});
+
+test("server nulls out common, Canaan (靈友), and blank placeholder excerpts before returning API stories", () => {
+  for (const placeholder of [
+    "來源連結見證，摘要待人工撰寫。",
+    "《靈友》第12期（2024.5）第7頁。摘要待人工撰寫。",
+    "《靈友》第900期（2030.1）第?頁。摘要待人工撰寫。",
+    "   ",
+    null,
+  ]) {
+    assert.equal(reviewedSummary(placeholder), null);
+    const mapped = mapPublishedStory({
+      id,
+      content_type: "testimony",
+      title: "Fictional story",
+      excerpt: placeholder,
+      source_name: "迦南會北部大專團契・靈友雙月刊",
+      source_url: "https://example.invalid/story/2",
+      topics: ["peace"],
+      published_at: publishedAt,
+    });
+    assert.equal(mapped.summary, null);
+  }
+
+  assert.equal(reviewedSummary("  Editorial summary  "), "Editorial summary");
 });

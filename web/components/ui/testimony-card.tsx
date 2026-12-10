@@ -4,7 +4,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { ExternalLink } from "lucide-react";
 import type { Story } from "@/lib/contracts";
-import { storyVisual } from "@/lib/story-visual";
+import { storySummary, storyVisual } from "@/lib/story-visual";
 import { storyTopicLabel } from "@/lib/story-topics";
 import { useFeedStyle } from "../use-feed-style";
 
@@ -25,6 +25,7 @@ export function TestimonyCard({
 }: TestimonyCardProps) {
   const [styleId] = useFeedStyle();
   const visual = storyVisual(story, number);
+  const summary = storySummary(story);
   const topicLabel = storyTopicLabel(story.topics);
   const sourceLabel = story.isMock ? "虛構範例" : story.sourceName;
   const coverStyle = visual.backgroundImage
@@ -67,10 +68,14 @@ export function TestimonyCard({
                   </div>
                 ) : (
                   <div className={`sc-pl-quote-well ${visual.className}`}>
-                    <span className="sc-pl-quote-mark" aria-hidden="true">
-                      “
-                    </span>
-                    <span className="sc-pl-quote">{story.summary}</span>
+                    {summary ? (
+                      <>
+                        <span className="sc-pl-quote-mark" aria-hidden="true">
+                          “
+                        </span>
+                        <span className="sc-pl-quote">{summary}</span>
+                      </>
+                    ) : null}
                   </div>
                 )}
               </div>
@@ -83,7 +88,7 @@ export function TestimonyCard({
                 </span>
               </div>
               <h2 className="sc-title">{story.title}</h2>
-              <p className="sc-summary">{story.summary}</p>
+              {summary ? <p className="sc-summary">{summary}</p> : null}
             </div>
           </>
         ) : styleId === "liquid" ? (
@@ -97,7 +102,9 @@ export function TestimonyCard({
                 />
               ) : (
                 <div className={`sc-lq-crystal ${visual.className}`}>
-                  <span className="sc-lq-quote">{story.summary}</span>
+                  {summary ? (
+                    <span className="sc-lq-quote">{summary}</span>
+                  ) : null}
                 </div>
               )}
             </div>
@@ -106,7 +113,7 @@ export function TestimonyCard({
                 <span>{topicLabel}</span>
               </div>
               <h2 className="sc-title">{story.title}</h2>
-              <p className="sc-summary">{story.summary}</p>
+              {summary ? <p className="sc-summary">{summary}</p> : null}
             </div>
           </>
         ) : (
@@ -131,9 +138,11 @@ export function TestimonyCard({
                 <h2 className="sc-title">{story.title}</h2>
               </div>
             </div>
-            <div className="sc-bk-obi">
-              <p className="sc-summary">{story.summary}</p>
-            </div>
+            {summary ? (
+              <div className="sc-bk-obi">
+                <p className="sc-summary">{summary}</p>
+              </div>
+            ) : null}
           </div>
         )}
       </Link>

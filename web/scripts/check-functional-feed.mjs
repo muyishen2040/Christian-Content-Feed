@@ -4,7 +4,6 @@ import { chromium } from "playwright";
 const baseUrl = process.env.FEED_TEST_URL ?? "http://127.0.0.1:3000";
 const browser = await chromium.launch({ headless: true });
 const uuid = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
-const importPlaceholder = "來源連結見證，摘要待人工撰寫。";
 const longArticleEnding = "這是一段用於測試截斷的文章內容。".repeat(22);
 const stories = Array.from({ length: 6 }, (_, i) => ({
   id: uuid(i + 401),
@@ -12,7 +11,7 @@ const stories = Array.from({ length: 6 }, (_, i) => ({
   title: `測試見證故事 ${i + 1}`,
   summary:
     i === 5
-      ? importPlaceholder
+      ? null
       : `第 ${i + 1} 篇測試摘要，僅用於檢查分頁和來源連結。`,
   sourceName: `測試出版者 ${i + 1}`,
   sourceUrl: `https://example.org/story/${i + 1}`,
@@ -250,11 +249,7 @@ try {
   assert.equal(
     await page.getByTestId("unfold-reader").locator(".wf-unfold-lead").count(),
     0,
-    "A source-only story must not be labeled as having a reviewed summary",
-  );
-  assert.equal(
-    await page.getByText(importPlaceholder, { exact: true }).count(),
-    0,
+    "A source-only story with null summary must not render a summary block",
   );
 
   assert.equal(

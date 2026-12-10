@@ -17,6 +17,8 @@ type UnfoldStoryReaderProps = {
   saved: boolean;
   busy: boolean;
   error: string | null;
+  savedError?: string | null;
+  onRetrySaved?: () => void;
   onClose: () => void;
   onInterested: () => void;
   onNotForMe: () => void;
@@ -38,6 +40,8 @@ export function UnfoldStoryReader({
   saved,
   busy,
   error,
+  savedError,
+  onRetrySaved,
   onClose,
   onInterested,
   onNotForMe,
@@ -263,6 +267,22 @@ export function UnfoldStoryReader({
         {error ? (
           <p className="wf-unfold-error" role="alert">
             {error}
+          </p>
+        ) : savedError ? (
+          <p className="wf-unfold-error" role="alert">
+            <span>{savedError}</span>
+            {onRetrySaved ? (
+              <>
+                {" "}
+                <button
+                  type="button"
+                  className="wf-unfold-retry"
+                  onClick={onRetrySaved}
+                >
+                  重試
+                </button>
+              </>
+            ) : null}
           </p>
         ) : null}
       </footer>

@@ -5,13 +5,14 @@ export const feedVariantSchema = z.enum(["baseline", "personalized"]);
 export const safetyStateSchema = z.enum(["normal", "support"]);
 
 // For published content, publisher URL and attribution are mandatory.
-// summary is our permission-reviewed, original editorial text (never source text by default).
+// summary is our permission-reviewed, original editorial text, or null when no
+// reviewed summary exists yet (never source text or import placeholders).
 export const storySchema = z
   .object({
     id: uuid,
     contentType: z.literal("testimony"),
     title: z.string().min(1),
-    summary: z.string().min(1),
+    summary: z.string().min(1).nullable(),
     sourceName: z.string().min(1),
     sourceUrl: z.url({ protocol: /^https?$/ }).nullable(),
     // Optional: real content may show a thumbnail only with recorded approval.

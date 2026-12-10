@@ -4,6 +4,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parents[2]))
 
 from pipeline.importers import canaan_magazine as m  # noqa: E402
+from pipeline.importers import common as importer_common  # noqa: E402
 
 FIXTURE = Path(__file__).parents[1] / "fixtures" / "canaan_magazine_range_sample.html"
 
@@ -218,3 +219,12 @@ def test_main_exits_nonzero_on_a_timeout_and_names_the_range(monkeypatch, capsys
 def test_main_exits_zero_when_every_range_loads(monkeypatch):
     monkeypatch.setattr(m, "fetch_range", lambda n, timeout=30.0: fixture_html())
     assert m.main(["--range", "1", "--delay", "0"]) == 0
+
+
+def test_canaan_and_common_placeholders_share_the_pending_summary_marker():
+    batch = m.build_batch({1: fixture_html()})
+    assert importer_common.is_placeholder_excerpt(importer_common.PLACEHOLDER_EXCERPT)
+    for row in batch["testimonies"]:
+        assert row["excerpt"].endswith(importer_common.PENDING_SUMMARY_MARKER)
+        assert importer_common.is_placeholder_excerpt(row["excerpt"])
+    assert not importer_common.is_placeholder_excerpt("一段經人工審核的摘要。")

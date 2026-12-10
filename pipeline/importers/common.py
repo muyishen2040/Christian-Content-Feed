@@ -37,7 +37,14 @@ REVIEW_STATUSES = {"pending", "approved", "rejected"}
 RIGHTS_STATUSES = {"pending", "approved", "rejected", "revoked"}
 PUBLICATION_STATUSES = {"draft", "published", "unpublished"}
 
-PLACEHOLDER_EXCERPT = "來源連結見證，摘要待人工撰寫。"
+PENDING_SUMMARY_MARKER = "摘要待人工撰寫。"
+PLACEHOLDER_EXCERPT = f"來源連結見證，{PENDING_SUMMARY_MARKER}"
+
+
+def is_placeholder_excerpt(value: str | None) -> bool:
+    """Return True when an excerpt is empty or still carries an unreviewed import placeholder."""
+    text = (value or "").strip()
+    return not text or text.endswith(PENDING_SUMMARY_MARKER) or text.endswith("摘要待人工撰寫")
 
 _CRISIS = re.compile(r"自殺|輕生|尋死|自殘|割腕|想死|不想活|憂鬱症|家暴|性侵|虐待")
 _EXCLUDED_DOCTRINE = re.compile(r"真耶穌教會|真耶稣教会|全能神|東方閃電|东方闪电")
