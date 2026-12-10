@@ -1,7 +1,7 @@
 import { articleBlocks } from "@/lib/article-blocks";
 import type { StoryLoad } from "./use-published-story";
 
-function StoryArticleText({ text }: { text: string }) {
+export function StoryArticleText({ text }: { text: string }) {
   return (
     <div className="story-article-text">
       {articleBlocks(text).map(({ kind, text }, index) => {

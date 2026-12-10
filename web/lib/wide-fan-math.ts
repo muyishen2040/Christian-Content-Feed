@@ -83,7 +83,7 @@ export function computeFanSlot(params: {
   let rot =
     offset * angleStep + (isTop ? 0 : Math.sign(offset) * peekProgress * 4);
   let scale = isTop
-    ? 1 + peekProgress * 0.032
+    ? 1
     : Math.max(0.84, 0.965 - absO * 0.035 - peekProgress * 0.03);
 
   if (isTop && activeVertOffset !== 0) {
@@ -171,25 +171,6 @@ export function shouldHandleFanKey(
   }
 
   return true;
-}
-
-const CN_NUMERALS = [
-  "壹",
-  "貳",
-  "參",
-  "肆",
-  "伍",
-  "陸",
-  "柒",
-  "捌",
-  "玖",
-  "拾",
-];
-
-export function chineseVolumeNumeral(rank: number): string {
-  const idx = Math.max(1, Math.floor(rank)) - 1;
-  if (idx < CN_NUMERALS.length) return CN_NUMERALS[idx];
-  return String(idx + 1);
 }
 
 // Analytical critically-damped spring (zeta = 1.0): approaches target

@@ -5,12 +5,14 @@ import Link from "next/link";
 import { Bookmark, ExternalLink, ThumbsDown, ThumbsUp } from "lucide-react";
 import type { FeedEntry } from "@/lib/feed-pagination";
 import { storySummary, storyVisual } from "@/lib/story-visual";
+import { storyTopicLabel } from "@/lib/story-topics";
 import { mockArticleParagraphs } from "@/data/mock-articles";
 import { PublishedArticle } from "./story-article-text";
 import { usePublishedStory } from "./use-published-story";
 
 type UnfoldStoryReaderProps = {
   entry: FeedEntry | null;
+  illustrationSlot?: number;
   reaction: "interested" | "not_for_me" | null;
   saved: boolean;
   busy: boolean;
@@ -31,6 +33,7 @@ function UnfoldPublishedArticle({ id }: { id: string }) {
 
 export function UnfoldStoryReader({
   entry,
+  illustrationSlot,
   reaction,
   saved,
   busy,
@@ -82,11 +85,11 @@ export function UnfoldStoryReader({
 
   const { story } = entry;
   const summary = storySummary(story);
-  const visual = storyVisual(story, Math.max(1, story.rank));
+  const visual = storyVisual(story, Math.max(1, story.rank), illustrationSlot);
   const paragraphs = story.isMock
     ? (mockArticleParagraphs[story.id] ?? [])
     : [];
-  const topicLabel = story.topics[0] ?? "生命見證";
+  const topicLabel = storyTopicLabel(story.topics);
   const scale = Math.max(0.82, 1 - dragY / 800);
   const radius = Math.min(28, dragY / 3.5);
 

@@ -200,13 +200,15 @@ export async function handleGetFeed(
     )
       return invalidCursor();
 
-    if (!cursor) await deps.saveSnapshot(snapshot, viewer.userId);
-    const page = await deps.recommendations.page(snapshot, {
-      viewerKey: viewer.key,
-      offset: cursor?.offset ?? 0,
-      limit: query.limit,
-      ...exclusions,
-    });
+    const [page] = await Promise.all([
+      deps.recommendations.page(snapshot, {
+        viewerKey: viewer.key,
+        offset: cursor?.offset ?? 0,
+        limit: query.limit,
+        ...exclusions,
+      }),
+      cursor ? undefined : deps.saveSnapshot(snapshot, viewer.userId),
+    ]);
     const batchId = randomUUID();
     if (viewer.userId && page.items.length) {
       await deps.saveBatch(

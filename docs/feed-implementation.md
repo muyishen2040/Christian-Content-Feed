@@ -45,9 +45,9 @@ Mock interactions are in memory only. Saved-after-refresh behavior requires the 
 
 The story schema requires `sourceName` and, for any non-fictional record, a `sourceUrl`. The card presents an explicit external publisher link (`target="_blank"`, `rel="noopener noreferrer"`). Fictional records display an honest unavailable-source label, not a broken or invented link.
 
-Real story cards use a bundled illustrative cover chosen consistently by story ID. A reviewed publisher thumbnail takes precedence when `thumbnailUrl` is HTTPS and `thumbnailApproved === true`. The bundled covers are generic illustrations.
+Real story cards rotate the bundled illustrative covers so adjacent cards use different ones, including where the deck wraps. A reviewed publisher thumbnail takes precedence when `thumbnailUrl` is HTTPS and `thumbnailApproved === true`.
 
-The card reader and standalone story page request the current approved processed article when opened. They render paragraphs and section headings as plain text and retain the publisher link. Stories without full-text display approval show the available summary and publisher link.
+The card shows the approved editorial summary in `testimonies.excerpt`. Holding a card shows the beginning of the approved processed article, clipped to fit the card. The hold preview and reader can reuse the centered story's recent prefetched article. The reader and standalone page render paragraphs and headings and retain the publisher link.
 
 Record full-text display approval in `display_body_sha256` using the exact reviewed version's UTF-8 SHA-256. Set the value only for individually approved stories and clear it if approval is withdrawn. An edit makes the saved approval stop matching until the new version is reviewed.
 

@@ -5,6 +5,7 @@ const baseUrl = process.env.FEED_TEST_URL ?? "http://127.0.0.1:3000";
 const browser = await chromium.launch({ headless: true });
 const uuid = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const importPlaceholder = "來源連結見證，摘要待人工撰寫。";
+const longArticleEnding = "這是一段用於測試截斷的文章內容。".repeat(22);
 const stories = Array.from({ length: 6 }, (_, i) => ({
   id: uuid(i + 401),
   contentType: "testimony",
@@ -21,7 +22,7 @@ const stories = Array.from({ length: 6 }, (_, i) => ({
         thumbnailApproved: i === 0,
       }
     : {}),
-  topics: ["希望"],
+  topics: [i === 0 ? "peace_anxiety" : "家庭与婚姻"],
   publishedAt: "2026-01-01T00:00:00.000Z",
   isMock: false,
 }));
@@ -62,6 +63,7 @@ try {
   // before reaching any real service or publisher. No authentic content used.
   const page = await newPage();
   const events = [];
+  const articleRequests = [];
   const cursors = [];
   // Hold the first mocked response until the loading state has actually been
   // observed. An immediately fulfilled mock can skip the transient skeleton.
@@ -90,6 +92,7 @@ try {
     (url) => url.pathname.startsWith("/api/stories/"),
     (route) => {
       const id = new URL(route.request().url()).pathname.split("/").at(-1);
+      articleRequests.push(id);
       const story = stories.find((item) => item.id === id);
       if (!story) return route.fulfill({ status: 404 });
 
@@ -98,7 +101,7 @@ try {
           story,
           articleText:
             story === stories[0]
-              ? "[H1] 測試章節\n\n核准顯示的第一段。\n\n[H2] 測試小節\n\n核准顯示的第二段。"
+              ? `[H1] 測試章節\n\n核准顯示的第一段。\n\n[H2] 測試小節\n\n核准顯示的第二段。\n\n${longArticleEnding}`
               : null,
         },
       });
@@ -132,6 +135,14 @@ try {
     bundledCovers.every((image) => image.includes("/testimony-covers/")),
   );
   assert.equal(new Set(bundledCovers).size, 4);
+  const deckCovers = await page
+    .locator('[data-testid="testimony-card"] .story-cover')
+    .evaluateAll((covers) =>
+      covers.map((cover) => cover.style.backgroundImage),
+    );
+  deckCovers.forEach((cover, index) =>
+    assert.notEqual(cover, deckCovers[(index + 1) % deckCovers.length]),
+  );
   assert.equal(await page.getByText("精選故事 · 從這裡開始探索").count(), 1);
 
   // Centered first card emits a single batch-attributed impression after 1s
@@ -157,7 +168,48 @@ try {
   );
 
   // The first card has approved full text and keeps its publisher link.
-  await page.locator('[data-fan-card-active="true"]').first().click();
+  const activeCard = page.locator('[data-fan-card-active="true"]').first();
+  assert.equal(
+    await activeCard.locator(".pl-kicker-row").textContent(),
+    "平安與焦慮",
+  );
+  assert.doesNotMatch(await activeCard.innerText(), /No\.\s*\d+/);
+  assert.equal(
+    await activeCard.locator(".pl-sum").textContent(),
+    stories[0].summary,
+  );
+  const box = await activeCard.boundingBox();
+  assert.ok(box);
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  const peek = activeCard.getByTestId("peek-article");
+  await peek.waitFor();
+  assert.equal(
+    await peek.getByRole("heading").first().textContent(),
+    "測試章節",
+  );
+  assert.equal(
+    await peek.locator("p").first().textContent(),
+    "核准顯示的第一段。",
+  );
+  assert.ok((await peek.textContent()).endsWith(longArticleEnding));
+  await activeCard
+    .locator('[data-testid="peek-article"][data-clipped="true"]')
+    .waitFor();
+  assert.ok(
+    await peek.evaluate(
+      (element) =>
+        element.scrollHeight > element.clientHeight &&
+        getComputedStyle(element).overflow === "hidden" &&
+        element.getBoundingClientRect().bottom >
+          element.closest(".wf-peek-veil").getBoundingClientRect().bottom - 80,
+    ),
+  );
+  await page.mouse.up();
+  await peek.waitFor({ state: "detached" });
+
+  assert.equal(articleRequests.filter((id) => id === stories[0].id).length, 1);
+  await activeCard.click();
   await page.getByTestId("unfold-reader").waitFor();
   const original = page.getByRole("link", {
     name: /前往原始見證：測試見證故事 1/,
@@ -175,7 +227,9 @@ try {
   assert.deepEqual(await article.locator("p").allTextContents(), [
     "核准顯示的第一段。",
     "核准顯示的第二段。",
+    longArticleEnding,
   ]);
+  assert.equal(articleRequests.filter((id) => id === stories[0].id).length, 1);
   await page.keyboard.press("Escape");
   await page.getByTestId("unfold-reader").waitFor({ state: "detached" });
 
@@ -229,6 +283,7 @@ try {
     .locator(".story-article-text")
     .getByRole("heading", { name: "測試章節", level: 2 })
     .waitFor();
+  assert.match(await page.locator(".sp-kicker").textContent(), /^平安與焦慮/);
   console.log(
     "PASS: pagination, impressions, covers, approved text, link-only fallback, standalone reader, and position preservation",
   );

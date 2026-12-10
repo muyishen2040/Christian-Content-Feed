@@ -17,6 +17,7 @@ const illustrativeCovers = [
 export function storyVisual(
   story: Story,
   rank: number,
+  illustrationSlot?: number,
 ): {
   className: string;
   backgroundImage?: string;
@@ -43,10 +44,17 @@ export function storyVisual(
     }
   }
   const index =
+    illustrationSlot ??
     Number.parseInt(story.id.slice(-8), 16) % illustrativeCovers.length;
   return {
     className: "story-cover--illustration",
     backgroundImage: `linear-gradient(180deg, rgb(13 23 23 / 12%) 0%, rgb(12 24 21 / 75%) 100%), url("/testimony-covers/${illustrativeCovers[index]}.webp")`,
     hasImage: true,
   };
+}
+
+export function fanIllustrationSlot(index: number, count: number): number {
+  const slot = index % illustrativeCovers.length;
+  // Keep both ends distinct when the deck wraps.
+  return index > 0 && index === count - 1 && slot === 0 ? 1 : slot;
 }

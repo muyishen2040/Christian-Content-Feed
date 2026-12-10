@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  chineseVolumeNumeral,
   computeFanSlot,
   createWheelStepTracker,
   cyclicOffset,
@@ -175,14 +174,6 @@ test("shouldHandleFanKey never hijacks interactive controls or dialogs", () => {
     shouldHandleFanKey({ tagName: "BODY", closest: () => null }, "ArrowRight"),
     true,
   );
-});
-
-test("chineseVolumeNumeral formats 1..10 in traditional numerals and falls back cleanly", () => {
-  assert.equal(chineseVolumeNumeral(1), "壹");
-  assert.equal(chineseVolumeNumeral(6), "陸");
-  assert.equal(chineseVolumeNumeral(10), "拾");
-  assert.equal(chineseVolumeNumeral(11), "11");
-  assert.equal(chineseVolumeNumeral(0), "壹");
 });
 
 test("stepCriticallyDamped converges monotonically with zero overshoot across 60Hz and 120Hz", () => {

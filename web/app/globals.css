@@ -1656,6 +1656,7 @@ body:has(.wf-unfold-view) .feedback-notice {
   will-change: transform, opacity;
   transition-property: none;
   user-select: none;
+  -webkit-touch-callout: none;
   touch-action: none;
   background: var(--wf-surface);
 }
@@ -1724,55 +1725,83 @@ body:has(.wf-unfold-view) .feedback-notice {
   z-index: 22;
   background: var(--wf-surface);
   color: var(--wf-ink);
-  padding: 28px 26px 24px;
+  padding: clamp(16px, 5.25vw, 24px);
+  padding-inline: clamp(18px, 6vw, 28px);
   display: flex;
   flex-direction: column;
+  gap: 12px;
   opacity: 0;
   pointer-events: none;
+  overflow: hidden;
   transition: opacity 200ms ease;
 }
 .wf-hero-card.is-peeking .wf-peek-veil {
   opacity: 1;
 }
 .wf-peek-kicker {
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 600;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.04em;
   color: var(--wf-accent);
 }
 .wf-peek-title {
-  margin: 10px 0 14px;
+  margin: 0;
   font-family: var(--wf-serif);
-  font-size: 24px;
-  line-height: 1.42;
-  font-weight: 500;
+  font-size: clamp(20px, 5.5vw, 25px);
+  line-height: 1.4;
+  font-weight: 600;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
 }
 .wf-peek-rule {
-  width: 32px;
+  width: 24px;
   height: 2px;
+  flex-shrink: 0;
   background: var(--wf-accent);
-  margin-bottom: 16px;
   opacity: 0.7;
 }
+.wf-peek-article,
 .wf-peek-prose {
-  margin: 0 0 16px;
   font-family: var(--wf-serif);
-  font-size: 16.5px;
-  line-height: 2.08;
   color: var(--wf-ink);
 }
-.wf-peek-prose.dim {
-  color: var(--wf-ink-2);
-  font-size: 15.5px;
+.wf-peek-article {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow: hidden;
 }
-.wf-peek-foot {
-  margin-top: auto;
-  padding-top: 12px;
+.wf-peek-article[data-clipped="true"] {
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 24px), transparent);
+}
+.wf-peek-article .story-article-text {
+  font-size: clamp(15px, 4.2vw, 17px);
+  line-height: 1.96;
+}
+.wf-peek-article .story-article-text p {
+  margin-bottom: 16px;
+}
+.wf-peek-article .story-article-text :is(h2, h3):first-child {
+  margin-top: 0;
+}
+.wf-peek-prose {
+  flex: 1;
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.8;
+}
+.wf-peek-source {
+  margin: 0;
+  padding-top: 8px;
   border-top: 1px solid var(--wf-line);
-  display: flex;
-  justify-content: space-between;
+  color: var(--wf-ink-2);
   font-size: 12px;
-  color: var(--wf-ink-3);
+  line-height: 1.4;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  flex-shrink: 0;
 }
 
 /* ============================================================================
@@ -1900,19 +1929,6 @@ body:has(.wf-unfold-view) .feedback-notice {
   line-height: 1.9;
   color: #342920;
 }
-.pl-caption-strip {
-  position: absolute;
-  left: 14px;
-  right: 14px;
-  bottom: 8px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  font-family: var(--wf-serif);
-  font-size: 11px;
-  letter-spacing: 0.08em;
-  color: #8b7b6a;
-}
 .pl-body {
   flex: 1;
   padding: 16px 4px 0;
@@ -1946,7 +1962,7 @@ body:has(.wf-unfold-view) .feedback-notice {
 .pl-sum {
   margin: 8px 0 0;
   font-family: var(--wf-serif);
-  font-size: 14px;
+  font-size: 15.5px;
   line-height: 1.85;
   color: #5e5245;
   display: -webkit-box;
@@ -2128,25 +2144,6 @@ body:has(.wf-unfold-view) .feedback-notice {
   font-size: 11px;
   color: rgba(255, 255, 255, 0.62);
 }
-.lq-top-pills {
-  position: relative;
-  z-index: 2;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-}
-.lq-pill {
-  padding: 5px 12px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.14);
-  border: 1px solid rgba(255, 255, 255, 0.3);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4);
-  font-size: 11.5px;
-  font-weight: 500;
-  color: #ffffff;
-}
 .lq-glass-dock {
   position: relative;
   z-index: 3;
@@ -2164,6 +2161,12 @@ body:has(.wf-unfold-view) .feedback-notice {
     inset 0 1.5px 0 rgba(255, 255, 255, 0.44),
     0 10px 26px rgba(0, 0, 0, 0.22);
 }
+.lq-topic {
+  margin: 0 0 4px;
+  font-size: 12px;
+  font-weight: 600;
+  color: rgba(240, 248, 244, 0.88);
+}
 .lq-title {
   margin: 0;
   font-family: var(--wf-sans);
@@ -2174,11 +2177,11 @@ body:has(.wf-unfold-view) .feedback-notice {
 }
 .lq-sum {
   margin: 8px 0 0;
-  font-size: 13.5px;
+  font-size: 15px;
   line-height: 1.8;
   color: rgba(240, 248, 244, 0.86);
   display: -webkit-box;
-  -webkit-line-clamp: 2;
+  -webkit-line-clamp: 3;
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
@@ -2346,14 +2349,12 @@ body:has(.wf-unfold-view) .feedback-notice {
   overflow: hidden;
 }
 .bk-topic {
-  margin-top: auto;
-  writing-mode: vertical-rl;
   font-family: var(--wf-mincho);
-  font-size: 12px;
-  letter-spacing: 0.22em;
+  font-size: 11.5px;
+  letter-spacing: 0.04em;
   color: #284b54;
   font-weight: 600;
-  padding-top: 8px;
+  white-space: nowrap;
 }
 .bk-obi {
   flex: 0 0 auto;
@@ -2361,27 +2362,10 @@ body:has(.wf-unfold-view) .feedback-notice {
   background: linear-gradient(180deg, #f2ece0 0%, #ede6d8 100%);
   border-top: 1.5px solid rgba(40, 74, 82, 0.24);
 }
-.bk-obi-label {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  font-family: var(--wf-mincho);
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0.14em;
-  color: #284b54;
-  margin-bottom: 7px;
-}
-.bk-obi-label::before {
-  content: "";
-  width: 14px;
-  height: 1.5px;
-  background: #b13a2d;
-}
 .bk-sum {
   margin: 0;
   font-family: var(--wf-mincho);
-  font-size: 15.5px;
+  font-size: 16.5px;
   line-height: 1.9;
   color: #263132;
   display: -webkit-box;
@@ -2690,7 +2674,7 @@ body:has(.wf-unfold-view) .feedback-notice {
     padding: 14px;
   }
   .bk-sum {
-    font-size: 14.5px;
+    font-size: 15.5px;
   }
 }
 
@@ -3291,18 +3275,6 @@ body:has(.wf-unfold-view) .feedback-notice {
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
-.sc-pl-caption {
-  position: absolute;
-  left: 12px;
-  right: 12px;
-  bottom: 7px;
-  display: flex;
-  justify-content: space-between;
-  font-family: var(--wf-serif);
-  font-size: 11px;
-  letter-spacing: 0.08em;
-  color: #8b7b6a;
-}
 
 /* Saved Card: Liquid Glass Media */
 .sc-lq-media-wrap {
@@ -3439,7 +3411,7 @@ body:has(.wf-unfold-view) .feedback-notice {
 .sc-summary {
   margin: 8px 0 0;
   font-family: var(--wf-serif);
-  font-size: 14px;
+  font-size: 15px;
   line-height: 1.8;
   color: var(--wf-ink-2);
   display: -webkit-box;
