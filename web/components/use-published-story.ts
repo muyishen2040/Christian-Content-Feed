@@ -7,7 +7,7 @@ export type StoryLoad =
   | { status: "loading" | "error" | "idle" }
   | { status: "loaded"; detail: PublishedStory };
 
-// Reuse one speculative read for the active card, within a short window.
+// Share the active card's article between hold preview and the reader.
 let warmed:
   | { id: string; startedAt: number; story: Promise<PublishedStory | null> }
   | undefined;
@@ -52,9 +52,7 @@ export function usePublishedStory(id: string | null): StoryLoad {
           warmed?.id === storyId &&
           Date.now() - warmed.startedAt < WARM_WINDOW_MS
         ) {
-          const pending = warmed.story;
-          warmed = undefined;
-          detail = await pending;
+          detail = await warmed.story;
           if (controller.signal.aborted) return;
         }
         detail ??= await fetchPublishedStory(storyId, controller.signal);

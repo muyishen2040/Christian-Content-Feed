@@ -1767,12 +1767,18 @@ body:has(.wf-unfold-view) .feedback-notice {
   font-size: clamp(15px, 4.2vw, 17px);
   line-height: 1.78;
   color: var(--wf-ink);
+  white-space: pre-line;
   min-height: 0;
   overflow-wrap: anywhere;
   overflow: hidden;
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 7;
+}
+@media (max-height: 620px) {
+  .wf-peek-prose {
+    -webkit-line-clamp: 5;
+  }
 }
 
 /* ============================================================================

@@ -4,7 +4,9 @@ import type { FeedStyleId } from "@/lib/feed-style";
 import type { Story } from "@/lib/contracts";
 import { storySummary, storyVisual } from "@/lib/story-visual";
 import { mockArticleParagraphs } from "@/data/mock-articles";
+import { articleBlocks } from "@/lib/article-blocks";
 import { chineseVolumeNumeral } from "@/lib/wide-fan-math";
+import { usePublishedStory } from "./use-published-story";
 
 type WideFanCardProps = {
   story: Story;
@@ -18,6 +20,28 @@ type WideFanCardProps = {
   isPeeking: boolean;
   onCardRef?: (element: HTMLElement | null) => void;
 };
+
+function PublishedArticlePeek({ id }: { id: string }) {
+  const article = usePublishedStory(id);
+  if (article.status === "loading")
+    return (
+      <p className="wf-peek-prose" role="status">
+        載入見證全文中…
+      </p>
+    );
+
+  const text = article.status === "loaded" ? article.detail.articleText : null;
+  if (!text)
+    return <p className="wf-peek-prose">完整見證請前往原始網站閱讀。</p>;
+
+  return (
+    <p className="wf-peek-prose" data-testid="peek-article">
+      {articleBlocks(text)
+        .map(({ text }) => text)
+        .join("\n\n")}
+    </p>
+  );
+}
 
 export function WideFanCard({
   story,
@@ -40,7 +64,6 @@ export function WideFanCard({
     ? (mockArticleParagraphs[story.id] ?? [])
     : [];
   const summary = storySummary(story);
-  const peekText = summary ?? mockParagraphs[0];
 
   const coverStyle = visual.backgroundImage
     ? { backgroundImage: visual.backgroundImage }
@@ -204,7 +227,14 @@ export function WideFanCard({
         </span>
         <h3 className="wf-peek-title">{story.title}</h3>
         <div className="wf-peek-rule" aria-hidden="true" />
-        {peekText ? <p className="wf-peek-prose">{peekText}</p> : null}
+        {isPeeking &&
+          (story.isMock ? (
+            <p className="wf-peek-prose" data-testid="peek-article">
+              {mockParagraphs.join("\n\n")}
+            </p>
+          ) : (
+            <PublishedArticlePeek id={story.id} />
+          ))}
       </div>
     </article>
   );

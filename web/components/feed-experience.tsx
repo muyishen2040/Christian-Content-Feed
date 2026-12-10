@@ -318,6 +318,9 @@ export function FeedExperience() {
     event.currentTarget.setPointerCapture(event.pointerId);
 
     if (isCenter) {
+      const story = visibleEntries[centerIdx]?.story;
+      if (story && !story.isMock) warmPublishedStory(story.id);
+
       holdTimerRef.current = window.setTimeout(() => {
         if (dragRef.current && !dragRef.current.axis) {
           isPeekingRef.current = true;

@@ -5,6 +5,7 @@ const baseUrl = process.env.FEED_TEST_URL ?? "http://127.0.0.1:3000";
 const browser = await chromium.launch({ headless: true });
 const uuid = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const importPlaceholder = "來源連結見證，摘要待人工撰寫。";
+const longArticleEnding = "這是一段用於測試截斷的文章內容。".repeat(22);
 const stories = Array.from({ length: 6 }, (_, i) => ({
   id: uuid(i + 401),
   contentType: "testimony",
@@ -100,7 +101,7 @@ try {
           story,
           articleText:
             story === stories[0]
-              ? "[H1] 測試章節\n\n核准顯示的第一段。\n\n[H2] 測試小節\n\n核准顯示的第二段。"
+              ? `[H1] 測試章節\n\n核准顯示的第一段。\n\n[H2] 測試小節\n\n核准顯示的第二段。\n\n${longArticleEnding}`
               : null,
         },
       });
@@ -176,14 +177,15 @@ try {
   assert.ok(box);
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await page.mouse.down();
-  const peek = activeCard.locator(
-    '.wf-peek-veil[aria-hidden="false"] .wf-peek-prose',
-  );
+  const peek = activeCard.getByTestId("peek-article");
   await peek.waitFor();
-  assert.equal(await peek.textContent(), stories[0].summary);
+  assert.match(await peek.textContent(), /^測試章節\s+核准顯示的第一段。/);
+  assert.ok((await peek.textContent()).endsWith(longArticleEnding));
   assert.ok(
     await peek.evaluate(
-      (element) => element.scrollHeight <= element.clientHeight,
+      (element) =>
+        element.scrollHeight > element.clientHeight &&
+        getComputedStyle(element).overflow === "hidden",
     ),
   );
   await page.mouse.up();
@@ -208,6 +210,7 @@ try {
   assert.deepEqual(await article.locator("p").allTextContents(), [
     "核准顯示的第一段。",
     "核准顯示的第二段。",
+    longArticleEnding,
   ]);
   assert.equal(articleRequests.filter((id) => id === stories[0].id).length, 1);
   await page.keyboard.press("Escape");
