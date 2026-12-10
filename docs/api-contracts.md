@@ -2,8 +2,7 @@
 
 These versioned contracts are intentionally **ahead of backend persistence** so frontend and backend can work in parallel. Types live in `web/lib/contracts.ts`. The `ApiClient` interface is implemented by an in-memory `MockApiClient` and an HTTP adapter.
 
-Only **GET /api/feed** has a flag-gated Next.js development route. All other routes
-below are contract specifications and require backend implementations before use.
+The table covers both implemented endpoints and endpoints awaiting backend work. The feed currently supports an opt-in Supabase baseline and a separate local mock mode.
 
 ## Privacy / anonymous identity
 
@@ -26,7 +25,7 @@ below are contract specifications and require backend implementations before use
 | `/api/profile` | GET | none | `ProfileResponse` | 401 if retained profile requires session; no retained profile returns `profile:null` |
 | `/api/profile` | PUT | `ProfileInput` | `ProfileResponse` | 400 invalid, 401 no session where needed; support state excludes raw description |
 | `/api/profile` | DELETE | none | `{ "ok": true }` | Idempotent deletion after anonymous-session authentication |
-| `/api/feed?limit=2&cursor=...` | GET | opaque `cursor`, limit 1–20 | `FeedResponse` | 400 invalid; stable ranked pagination and editorial fallback |
+| `/api/feed?limit=2&cursor=...` | GET | opaque `cursor`, limit 1–20 | `FeedResponse` | 400 invalid pagination or cursor, 503 feed unavailable |
 | `/api/feed/events` | POST | `FeedEventRequest` | `FeedEventResponse` | 400 invalid/batch mismatch, 401 no session, 409 conflicting retry |
 | `/api/feedback` | POST | `FeedbackRequest` | `FeedbackResponse` | 400 invalid, 401, 404 missing story, 409 request-id conflict or stale undo |
 | `/api/saved?limit=2&cursor=...` | GET | pagination | `SavedResponse` | 401; only the current visitor's saved items |
@@ -70,9 +69,19 @@ All successful responses are JSON. `ApiError` from the HTTP adapter exposes `sta
 - Account-free does not mean unauthenticated deletion. Use the visitor's signed-in anonymous session, verify ownership server-side, then invoke the Supabase **Admin Auth API server-side** to delete their `auth.users` row and cascade protected owned data as appropriate. The browser must never receive the service-role key. Include browser-local cleanup, retries and RLS tests.
 - Restrict public access to full testimony bodies through a reviewed published-content projection; prevent user text from appearing in failed database-constraint logs; avoid cascade-deleting user feedback on unpublication; and add rights/audit fields as ingestion requirements solidify.
 
+## Database-backed baseline feed
+
+Set `ENABLE_DATABASE_FEED=true`, `NEXT_PUBLIC_SUPABASE_URL`, and `NEXT_PUBLIC_SUPABASE_ANON_KEY` in the test environment. The last variable must hold the project's `sb_publishable_…` key. Use a random 32-byte base64 `FEED_CURSOR_SECRET` for the server and keep a separate value per environment. Vercel Preview accepts the staging project URL.
+
+`GET /api/feed` reads the `published_testimonies` view. The response contains approved summaries and source attribution. Article bodies stay private. Browsing the public baseline does not create an anonymous Auth user, and a fetch records no impressions.
+
+Stories are ordered by publication time descending and UUID ascending. The signed cursor carries the initial cutoff and the final position of the previous page for up to 24 hours. The API rechecks visibility on every read, so an unpublished story disappears from later requests. Invalid or expired cursors return 400. An unavailable database or missing configuration returns 503.
+
+The baseline supplies the initial editorial feed. Personalized ranking, visitor-specific exclusions, and recording impressions are still being implemented. Verify the test deployment by requesting `/api/feed?limit=1` and following `nextCursor`. The frontend can continue using its mock mode while the remaining HTTP routes are built.
+
 ## Mock route opt-in and adapter usage
 
-`GET /api/feed` serves **fictional** records only when:
+With the database feed flag disabled, `GET /api/feed` serves **fictional** records only when:
 
 - `ENABLE_MOCK_FEED=true`, **and**
 - process is local development, or the deployment has `VERCEL_ENV=preview`, **and**

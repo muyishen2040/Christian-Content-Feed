@@ -1,2 +1,10 @@
-// Explicitly gated development-only mock handler; real feed is MUY-28.
-export { GET } from "@/lib/mock-feed-route";
+import { connection } from "next/server";
+import { handleEditorialFeed } from "@/lib/editorial-feed";
+import { handleMockFeedGet } from "@/lib/mock-feed-route";
+
+export async function GET(request: Request): Promise<Response> {
+  await connection();
+  return process.env.ENABLE_DATABASE_FEED === "true"
+    ? handleEditorialFeed(request, process.env)
+    : handleMockFeedGet(request, process.env);
+}
