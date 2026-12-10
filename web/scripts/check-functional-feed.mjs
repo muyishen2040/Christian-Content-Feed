@@ -22,7 +22,7 @@ const stories = Array.from({ length: 6 }, (_, i) => ({
         thumbnailApproved: i === 0,
       }
     : {}),
-  topics: ["希望"],
+  topics: [i === 0 ? "peace_anxiety" : "家庭与婚姻"],
   publishedAt: "2026-01-01T00:00:00.000Z",
   isMock: false,
 }));
@@ -170,6 +170,11 @@ try {
   // The first card has approved full text and keeps its publisher link.
   const activeCard = page.locator('[data-fan-card-active="true"]').first();
   assert.equal(
+    await activeCard.locator(".pl-kicker-row").textContent(),
+    "平安與焦慮",
+  );
+  assert.doesNotMatch(await activeCard.innerText(), /No\.\s*\d+/);
+  assert.equal(
     await activeCard.locator(".pl-sum").textContent(),
     stories[0].summary,
   );
@@ -179,13 +184,25 @@ try {
   await page.mouse.down();
   const peek = activeCard.getByTestId("peek-article");
   await peek.waitFor();
-  assert.match(await peek.textContent(), /^測試章節\s+核准顯示的第一段。/);
+  assert.equal(
+    await peek.getByRole("heading").first().textContent(),
+    "測試章節",
+  );
+  assert.equal(
+    await peek.locator("p").first().textContent(),
+    "核准顯示的第一段。",
+  );
   assert.ok((await peek.textContent()).endsWith(longArticleEnding));
+  await activeCard
+    .locator('[data-testid="peek-article"][data-clipped="true"]')
+    .waitFor();
   assert.ok(
     await peek.evaluate(
       (element) =>
         element.scrollHeight > element.clientHeight &&
-        getComputedStyle(element).overflow === "hidden",
+        getComputedStyle(element).overflow === "hidden" &&
+        element.getBoundingClientRect().bottom >
+          element.closest(".wf-peek-veil").getBoundingClientRect().bottom - 80,
     ),
   );
   await page.mouse.up();
@@ -266,6 +283,7 @@ try {
     .locator(".story-article-text")
     .getByRole("heading", { name: "測試章節", level: 2 })
     .waitFor();
+  assert.match(await page.locator(".sp-kicker").textContent(), /^平安與焦慮/);
   console.log(
     "PASS: pagination, impressions, covers, approved text, link-only fallback, standalone reader, and position preservation",
   );

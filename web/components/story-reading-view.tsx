@@ -5,6 +5,7 @@ import { useFeedSession } from "./feed-session-provider";
 import { mockStories } from "@/lib/mock-data";
 import { mockArticleParagraphs } from "@/data/mock-articles";
 import { storySummary, storyVisual } from "@/lib/story-visual";
+import { storyTopicLabel } from "@/lib/story-topics";
 import { PublishedArticle } from "./story-article-text";
 import { usePublishedStory } from "./use-published-story";
 
@@ -48,7 +49,7 @@ export function StoryReadingView({ storyId }: { storyId: string }) {
   const paragraphs = story.isMock
     ? (mockArticleParagraphs[story.id] ?? [])
     : [];
-  const topicLabel = story.topics[0] ?? "生命見證";
+  const topicLabel = storyTopicLabel(story.topics);
 
   return (
     <main className="sp-main sp-main--article">

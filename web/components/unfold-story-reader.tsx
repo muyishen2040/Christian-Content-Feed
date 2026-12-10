@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Bookmark, ExternalLink, ThumbsDown, ThumbsUp } from "lucide-react";
 import type { FeedEntry } from "@/lib/feed-pagination";
 import { storySummary, storyVisual } from "@/lib/story-visual";
+import { storyTopicLabel } from "@/lib/story-topics";
 import { mockArticleParagraphs } from "@/data/mock-articles";
 import { PublishedArticle } from "./story-article-text";
 import { usePublishedStory } from "./use-published-story";
@@ -88,7 +89,7 @@ export function UnfoldStoryReader({
   const paragraphs = story.isMock
     ? (mockArticleParagraphs[story.id] ?? [])
     : [];
-  const topicLabel = story.topics[0] ?? "生命見證";
+  const topicLabel = storyTopicLabel(story.topics);
   const scale = Math.max(0.82, 1 - dragY / 800);
   const radius = Math.min(28, dragY / 3.5);
 

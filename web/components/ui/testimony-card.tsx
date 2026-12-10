@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 import { ExternalLink } from "lucide-react";
 import type { Story } from "@/lib/contracts";
 import { storyVisual } from "@/lib/story-visual";
-import { chineseVolumeNumeral } from "@/lib/wide-fan-math";
+import { storyTopicLabel } from "@/lib/story-topics";
 import { useFeedStyle } from "../use-feed-style";
 
 type TestimonyCardProps = {
@@ -25,9 +25,7 @@ export function TestimonyCard({
 }: TestimonyCardProps) {
   const [styleId] = useFeedStyle();
   const visual = storyVisual(story, number);
-  const topicLabel = story.topics[0] ?? "生命見證";
-  const numberLabel = String(number).padStart(2, "0");
-  const cnVolume = chineseVolumeNumeral(number);
+  const topicLabel = storyTopicLabel(story.topics);
   const sourceLabel = story.isMock ? "虛構範例" : story.sourceName;
   const coverStyle = visual.backgroundImage
     ? { backgroundImage: visual.backgroundImage }
@@ -75,10 +73,6 @@ export function TestimonyCard({
                     <span className="sc-pl-quote">{story.summary}</span>
                   </div>
                 )}
-                <div className="sc-pl-caption">
-                  <span>No. {numberLabel}</span>
-                  <span>{sourceLabel}</span>
-                </div>
               </div>
             </div>
             <div className="sc-body">
@@ -99,25 +93,18 @@ export function TestimonyCard({
                 <div
                   className={`sc-lq-photo ${visual.className}`}
                   style={coverStyle}
-                >
-                  <div className="lq-top-pills">
-                    <span className="lq-pill">{topicLabel}</span>
-                    <span className="lq-pill">
-                      {story.isMock ? "示意影像" : "見證"}
-                    </span>
-                  </div>
-                </div>
+                  aria-hidden="true"
+                />
               ) : (
                 <div className={`sc-lq-crystal ${visual.className}`}>
-                  <div className="lq-top-pills">
-                    <span className="lq-pill">{topicLabel}</span>
-                    <span className="lq-pill">純文字見證</span>
-                  </div>
                   <span className="sc-lq-quote">{story.summary}</span>
                 </div>
               )}
             </div>
             <div className="sc-body">
+              <div className="sc-kicker-row">
+                <span>{topicLabel}</span>
+              </div>
               <h2 className="sc-title">{story.title}</h2>
               <p className="sc-summary">{story.summary}</p>
             </div>
@@ -132,18 +119,14 @@ export function TestimonyCard({
                   aria-hidden="true"
                 />
               ) : (
-                <div className="sc-bk-folio" aria-hidden="true">
-                  <span>卷{cnVolume}</span>
-                </div>
+                <div className="sc-bk-folio" aria-hidden="true" />
               )}
               <div className="sc-bk-meta">
                 <div className="sc-bk-kicker-row">
                   <span className="sc-bk-seal" aria-hidden="true">
                     見證
                   </span>
-                  <span className="sc-bk-topic">
-                    卷{cnVolume} · {topicLabel}
-                  </span>
+                  <span className="sc-bk-topic">{topicLabel}</span>
                 </div>
                 <h2 className="sc-title">{story.title}</h2>
               </div>

@@ -1,11 +1,12 @@
 "use client";
 
 import type { FeedStyleId } from "@/lib/feed-style";
+import { useEffect, useRef, useState } from "react";
 import type { Story } from "@/lib/contracts";
 import { storySummary, storyVisual } from "@/lib/story-visual";
+import { storyTopicLabel } from "@/lib/story-topics";
 import { mockArticleParagraphs } from "@/data/mock-articles";
-import { articleBlocks } from "@/lib/article-blocks";
-import { chineseVolumeNumeral } from "@/lib/wide-fan-math";
+import { StoryArticleText } from "./story-article-text";
 import { usePublishedStory } from "./use-published-story";
 
 type WideFanCardProps = {
@@ -21,6 +22,35 @@ type WideFanCardProps = {
   onCardRef?: (element: HTMLElement | null) => void;
 };
 
+function ArticlePeek({ text }: { text: string }) {
+  const viewportRef = useRef<HTMLDivElement>(null);
+  const [clipped, setClipped] = useState(false);
+
+  useEffect(() => {
+    const viewport = viewportRef.current;
+    const copy = viewport?.firstElementChild;
+    if (!viewport || !copy) return;
+
+    const resize = new ResizeObserver(() => {
+      setClipped(viewport.scrollHeight > viewport.clientHeight + 1);
+    });
+    resize.observe(viewport);
+    resize.observe(copy);
+    return () => resize.disconnect();
+  }, []);
+
+  return (
+    <div
+      className="wf-peek-article"
+      ref={viewportRef}
+      data-clipped={clipped}
+      data-testid="peek-article"
+    >
+      <StoryArticleText text={text} />
+    </div>
+  );
+}
+
 function PublishedArticlePeek({ id }: { id: string }) {
   const article = usePublishedStory(id);
   if (article.status === "loading")
@@ -34,13 +64,7 @@ function PublishedArticlePeek({ id }: { id: string }) {
   if (!text)
     return <p className="wf-peek-prose">完整見證請前往原始網站閱讀。</p>;
 
-  return (
-    <p className="wf-peek-prose" data-testid="peek-article">
-      {articleBlocks(text)
-        .map(({ text }) => text)
-        .join("\n\n")}
-    </p>
-  );
+  return <ArticlePeek text={text} />;
 }
 
 export function WideFanCard({
@@ -56,9 +80,7 @@ export function WideFanCard({
   onCardRef,
 }: WideFanCardProps) {
   const visual = storyVisual(story, rank, illustrationSlot);
-  const topicLabel = story.topics[0] ?? "生命見證";
-  const numberLabel = String(rank).padStart(2, "0");
-  const cnVolume = chineseVolumeNumeral(rank);
+  const topicLabel = storyTopicLabel(story.topics);
   const sourceLabel = story.isMock ? "虛構範例" : story.sourceName;
   const mockParagraphs = story.isMock
     ? (mockArticleParagraphs[story.id] ?? [])
@@ -111,10 +133,6 @@ export function WideFanCard({
                     ) : null}
                   </div>
                 )}
-                <div className="pl-caption-strip">
-                  <span>No. {numberLabel}</span>
-                  <span>{sourceLabel}</span>
-                </div>
               </div>
             </div>
             <div className="pl-body">
@@ -139,22 +157,12 @@ export function WideFanCard({
                 <div
                   className={`lq-photo-pane story-cover ${visual.className}`}
                   style={coverStyle}
-                >
-                  <div className="lq-top-pills">
-                    <span className="lq-pill">{topicLabel}</span>
-                    <span className="lq-pill">
-                      {story.isMock ? "示意影像" : "見證"}
-                    </span>
-                  </div>
-                </div>
+                  aria-hidden="true"
+                />
               ) : (
                 <div
                   className={`lq-crystal-pane story-cover ${visual.className}`}
                 >
-                  <div className="lq-top-pills">
-                    <span className="lq-pill">{topicLabel}</span>
-                    <span className="lq-pill">純文字見證</span>
-                  </div>
                   {summary ? (
                     <blockquote className="lq-crystal-quote">
                       {summary}
@@ -164,6 +172,7 @@ export function WideFanCard({
                 </div>
               )}
               <div className="lq-glass-dock">
+                <p className="lq-topic">{topicLabel}</p>
                 <h2 className="lq-title">{story.title}</h2>
                 {summary ? <p className="lq-sum">{summary}</p> : null}
                 <div className="lq-meta">
@@ -201,15 +210,11 @@ export function WideFanCard({
                   <div className="bk-seal" aria-hidden="true">
                     見證
                   </div>
-                  <h2 className="bk-title">{story.title}</h2>
                   <span className="bk-topic">{topicLabel}</span>
+                  <h2 className="bk-title">{story.title}</h2>
                 </div>
               </div>
               <div className="bk-obi">
-                <div className="bk-obi-label">
-                  卷{cnVolume}
-                  {summary ? " · 內容提要" : ""}
-                </div>
                 {summary ? <p className="bk-sum">{summary}</p> : null}
                 <div className="bk-foot">
                   <span>{sourceLabel}</span>
@@ -222,19 +227,16 @@ export function WideFanCard({
       </div>
 
       <div className="wf-peek-veil" aria-hidden={!isPeeking}>
-        <span className="wf-peek-kicker">
-          {topicLabel} · {sourceLabel}
-        </span>
+        <span className="wf-peek-kicker">{topicLabel}</span>
         <h3 className="wf-peek-title">{story.title}</h3>
         <div className="wf-peek-rule" aria-hidden="true" />
         {isPeeking &&
           (story.isMock ? (
-            <p className="wf-peek-prose" data-testid="peek-article">
-              {mockParagraphs.join("\n\n")}
-            </p>
+            <ArticlePeek text={mockParagraphs.join("\n\n")} />
           ) : (
             <PublishedArticlePeek id={story.id} />
           ))}
+        <p className="wf-peek-source">{sourceLabel}</p>
       </div>
     </article>
   );
