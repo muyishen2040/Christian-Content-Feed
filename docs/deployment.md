@@ -36,6 +36,12 @@ The smoke test sends the token only to the allowed host and does not follow redi
 It checks reachability, not phone layout or database isolation. See
 [Vercel's automation bypass guide](https://vercel.com/docs/deployment-protection/methods-to-bypass-deployment-protection).
 
+## Check the database feed on Preview
+
+Apply the ranked-feed migration to staging. On the test branch's Vercel Preview, set `NEXT_PUBLIC_FEED_API_MODE=http` and `ENABLE_DATABASE_FEED=true`. Configure the staging URL, publishable key, server key, and a dedicated cursor secret as described in the [feed configuration](api-contracts.md#database-backed-feed).
+
+Verify that a guest can open the first two pages, that source links work, and that the fictional smoke fixtures do not appear in the feed. Use the existing health-check fixtures to test access separately. Check personalization and impression recording with a signed-in staging test account once the profile endpoint is available. Preview uses the staging project exclusively.
+
 ## Roll back
 
 If a preview fails, fix the branch and push a new commit. If production breaks, revert

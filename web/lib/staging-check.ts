@@ -1,4 +1,4 @@
-const STAGING_URL = "https://ejvymlkjxcupnkxtzdtv.supabase.co";
+export const STAGING_URL = "https://ejvymlkjxcupnkxtzdtv.supabase.co";
 const APPROVED = [
   "00000000-0000-4000-8000-0000000000f1",
   "00000000-0000-4000-8000-0000000000f2",

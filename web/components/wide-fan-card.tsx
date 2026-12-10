@@ -2,7 +2,7 @@
 
 import type { FeedStyleId } from "@/lib/feed-style";
 import type { Story } from "@/lib/contracts";
-import { storyVisual } from "@/lib/story-visual";
+import { storySummary, storyVisual } from "@/lib/story-visual";
 import { mockArticleParagraphs } from "@/data/mock-articles";
 import { chineseVolumeNumeral } from "@/lib/wide-fan-math";
 
@@ -37,7 +37,8 @@ export function WideFanCard({
   const mockParagraphs = story.isMock
     ? (mockArticleParagraphs[story.id] ?? [])
     : [];
-  const peekPrimary = mockParagraphs[0] ?? story.summary;
+  const summary = storySummary(story);
+  const peekPrimary = mockParagraphs[0] ?? summary;
   const peekSecondary = mockParagraphs[1] ?? null;
 
   const coverStyle = visual.backgroundImage
@@ -76,12 +77,14 @@ export function WideFanCard({
                   <div
                     className={`pl-quote-well story-cover ${visual.className}`}
                   >
-                    <span className="pl-quote-mark" aria-hidden="true">
-                      “
-                    </span>
-                    <blockquote className="pl-quote">
-                      {story.summary}
-                    </blockquote>
+                    {summary ? (
+                      <>
+                        <span className="pl-quote-mark" aria-hidden="true">
+                          “
+                        </span>
+                        <blockquote className="pl-quote">{summary}</blockquote>
+                      </>
+                    ) : null}
                   </div>
                 )}
                 <div className="pl-caption-strip">
@@ -95,7 +98,7 @@ export function WideFanCard({
                 <span>{topicLabel}</span>
               </div>
               <h2 className="pl-title">{story.title}</h2>
-              <p className="pl-sum">{story.summary}</p>
+              {summary ? <p className="pl-sum">{summary}</p> : null}
               <div className="pl-foot">
                 <span>{story.isMock ? "示意故事" : story.sourceName}</span>
                 <span className="pl-arrow" aria-hidden="true">
@@ -128,15 +131,17 @@ export function WideFanCard({
                     <span className="lq-pill">{topicLabel}</span>
                     <span className="lq-pill">純文字見證</span>
                   </div>
-                  <blockquote className="lq-crystal-quote">
-                    {story.summary}
-                  </blockquote>
+                  {summary ? (
+                    <blockquote className="lq-crystal-quote">
+                      {summary}
+                    </blockquote>
+                  ) : null}
                   <div className="lq-crystal-source">{sourceLabel}</div>
                 </div>
               )}
               <div className="lq-glass-dock">
                 <h2 className="lq-title">{story.title}</h2>
-                <p className="lq-sum">{story.summary}</p>
+                {summary ? <p className="lq-sum">{summary}</p> : null}
                 <div className="lq-meta">
                   <span>{sourceLabel}</span>
                   <span aria-hidden="true">↗</span>
@@ -164,7 +169,7 @@ export function WideFanCard({
                     <div
                       className={`bk-manuscript story-cover ${visual.className}`}
                     >
-                      <blockquote>{story.summary}</blockquote>
+                      {summary ? <blockquote>{summary}</blockquote> : null}
                     </div>
                   )}
                 </div>
@@ -177,8 +182,11 @@ export function WideFanCard({
                 </div>
               </div>
               <div className="bk-obi">
-                <div className="bk-obi-label">卷{cnVolume} · 內容提要</div>
-                <p className="bk-sum">{story.summary}</p>
+                <div className="bk-obi-label">
+                  卷{cnVolume}
+                  {summary ? " · 內容提要" : ""}
+                </div>
+                {summary ? <p className="bk-sum">{summary}</p> : null}
                 <div className="bk-foot">
                   <span>{sourceLabel}</span>
                   <strong>展讀 ↗</strong>
@@ -196,12 +204,14 @@ export function WideFanCard({
         </span>
         <h3 className="wf-peek-title">{story.title}</h3>
         <div className="wf-peek-rule" aria-hidden="true" />
-        <p className="wf-peek-prose">{peekPrimary}</p>
+        {peekPrimary ? <p className="wf-peek-prose">{peekPrimary}</p> : null}
         {peekSecondary ? (
           <p className="wf-peek-prose dim">{peekSecondary}</p>
         ) : null}
         <div className="wf-peek-foot">
-          <span>{story.isMock ? "虛構預覽" : "經審核摘要"}</span>
+          <span>
+            {story.isMock ? "虛構預覽" : summary ? "經審核摘要" : "原始來源"}
+          </span>
           <span>{sourceLabel}</span>
         </div>
       </div>

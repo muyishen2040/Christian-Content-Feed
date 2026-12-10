@@ -7,7 +7,7 @@ Christian Content Feed helps visitors discover Traditional Chinese personal Chri
 The frontend uses the typed `ApiClient` contract. It currently supports two **explicit** data modes:
 
 - `NEXT_PUBLIC_FEED_API_MODE=mock` (default): the in-memory `MockApiClient` serves six **fictional** stories. Feedback and Saved work only during the current browser session and are lost on reload.
-- `NEXT_PUBLIC_FEED_API_MODE=http`: the frontend uses the typed feed, feedback, and Saved endpoints without substituting mock data on failure. These endpoints and anonymous identity are not implemented yet; use HTTP mode only when they are available.
+- `NEXT_PUBLIC_FEED_API_MODE=http`: the frontend uses the typed feed, feedback, and Saved endpoints without substituting mock data on failure. The [database-backed feed](api-contracts.md#database-backed-feed) serves approved stories and records validated events. Profile editing, feedback, and Saved still depend on their own HTTP endpoints.
 
 The two modes are selected at **build time**. In the browser integration workflow, the HTTP endpoints are **intercepted** with fictional test responses. That does not constitute a deployed production backend or publisher approval.
 

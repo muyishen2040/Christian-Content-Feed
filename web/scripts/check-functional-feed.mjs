@@ -4,11 +4,15 @@ import { chromium } from "playwright";
 const baseUrl = process.env.FEED_TEST_URL ?? "http://127.0.0.1:3000";
 const browser = await chromium.launch({ headless: true });
 const uuid = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+const importPlaceholder = "來源連結見證，摘要待人工撰寫。";
 const stories = Array.from({ length: 6 }, (_, i) => ({
   id: uuid(i + 401),
   contentType: "testimony",
   title: `測試見證故事 ${i + 1}`,
-  summary: `第 ${i + 1} 篇測試摘要，僅用於檢查分頁和來源連結。`,
+  summary:
+    i === 5
+      ? importPlaceholder
+      : `第 ${i + 1} 篇測試摘要，僅用於檢查分頁和來源連結。`,
   sourceName: `測試出版者 ${i + 1}`,
   sourceUrl: `https://example.org/story/${i + 1}`,
   ...(i < 2
@@ -161,8 +165,14 @@ try {
   await page.getByRole("heading", { name: "測試見證故事 6" }).waitFor();
   assert.equal(
     await page.getByText("本頁僅提供經審核的摘要。", { exact: false }).count(),
-    1,
+    0,
+    "A source-only story must not be labeled as having a reviewed summary",
   );
+  assert.equal(
+    await page.getByText(importPlaceholder, { exact: true }).count(),
+    0,
+  );
+
   assert.equal(
     await page.locator(".wf-unfold-p").count(),
     0,

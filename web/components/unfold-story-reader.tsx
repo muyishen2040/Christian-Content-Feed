@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Bookmark, ExternalLink, ThumbsDown, ThumbsUp } from "lucide-react";
 import type { FeedEntry } from "@/lib/feed-pagination";
-import { storyVisual } from "@/lib/story-visual";
+import { storySummary, storyVisual } from "@/lib/story-visual";
 import { mockArticleParagraphs } from "@/data/mock-articles";
 
 type UnfoldStoryReaderProps = {
@@ -72,6 +72,7 @@ export function UnfoldStoryReader({
   if (!entry) return null;
 
   const { story } = entry;
+  const summary = storySummary(story);
   const visual = storyVisual(story, Math.max(1, story.rank));
   const paragraphs = story.isMock
     ? (mockArticleParagraphs[story.id] ?? [])
@@ -182,7 +183,7 @@ export function UnfoldStoryReader({
             )}
           </div>
 
-          <p className="wf-unfold-lead">{story.summary}</p>
+          {summary ? <p className="wf-unfold-lead">{summary}</p> : null}
           <div className="wf-unfold-rule" aria-hidden="true" />
 
           {paragraphs.map((paragraph, index) => (
@@ -195,11 +196,11 @@ export function UnfoldStoryReader({
             <aside className="wf-unfold-notice">
               這篇是為展示閱讀介面而撰寫的虛構內容，非真實人物見證。正式版僅呈現已確認使用權的摘要，並提供原始來源連結。
             </aside>
-          ) : (
+          ) : summary ? (
             <aside className="wf-unfold-notice">
               本頁僅提供經審核的摘要。請點擊上方「前往原始見證」前往原出版網站閱讀完整見證。
             </aside>
-          )}
+          ) : null}
         </article>
       </div>
 
