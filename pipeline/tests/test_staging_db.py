@@ -52,6 +52,12 @@ def test_a_listed_production_ref_is_refused_even_if_named_staging(monkeypatch):
         sdb.check_target(PROJECT, REF, PROJECT["name"], require_confirm=True)
 
 
+def test_the_former_staging_ref_is_reserved_even_before_rename():
+    ref = "ejvymlkjxcupnkxtzdtv"
+    with pytest.raises(sdb.StagingError, match="reserved for production"):
+        sdb.check_target({**PROJECT, "id": ref}, ref, PROJECT["name"], require_confirm=True)
+
+
 def test_writes_need_the_exact_project_name_and_an_active_project():
     with pytest.raises(sdb.StagingError, match="confirm-name"):
         sdb.check_target(PROJECT, REF, "staging", require_confirm=True)

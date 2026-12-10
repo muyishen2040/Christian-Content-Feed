@@ -66,25 +66,21 @@ so with CAPTCHA on every new anonymous sign-in would fail. Adding token support 
 
 ## Configuration
 
-Server environment (Preview must point at the staging project, see [staging-database.md](staging-database.md)):
-`NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` (server-only).
-Anonymous sign-ins must be enabled in the Supabase project (Authentication > Sign In / Providers).
+Use [local Supabase](staging-database.md) for session and consent integration.
+Set `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` and the server-only
+`SUPABASE_SECRET_KEY` (or the legacy server key on older local stacks).
+The local configuration enables anonymous sign-in. Enable it in Production when
+the consent and abuse-protection checks pass.
 
 ## How it is tested
 
 - `web/tests/session-consent.test.mjs`: consent rules, same-origin check, session and consent handlers (fakes, no network).
 - `supabase/tests/consent.sql`: the database consent constraints, plus visitors reading their own flags but not
-  writing them or reading the ciphertext. Runs in CI (`supabase-rls.yml`) and through `staging_db.py verify`.
-- `staging_db.py verify-isolation`: two real anonymous sessions over the public REST API; A writes feedback and a
-  saved item, B must not read, change, delete or forge them and cannot write profiles or consent directly.
-
-```sh
-export SUPABASE_ACCESS_TOKEN=...   # only for migrate/verify; verify-isolation needs just the public key
-REF=ejvymlkjxcupnkxtzdtv; NAME=christian-content-feed-staging; KEY=<public publishable key>
-python3 supabase/scripts/staging_db.py migrate --project-ref $REF --apply --confirm-name $NAME
-python3 supabase/scripts/staging_db.py verify --project-ref $REF --confirm-name $NAME
-python3 supabase/scripts/staging_db.py verify-isolation --project-ref $REF --anon-key $KEY
-```
+  writing them or reading the ciphertext. Run it on local Supabase and in CI
+  (`supabase-rls.yml`).
+- Confirm two synthetic visitors can create separate sessions against the local
+  app and each sees only their own consent state. The local staging runbook
+  includes database isolation checks for feedback, Saved, and profiles.
 
 ## Not in this ticket
 

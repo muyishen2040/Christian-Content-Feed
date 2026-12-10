@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
 from urllib.error import HTTPError
+from urllib.parse import urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 from uuid import NAMESPACE_URL, UUID, uuid5
 
@@ -19,7 +20,6 @@ from prepare_model import ASSETS, FILES, digest
 
 ROOT = Path(__file__).resolve().parent
 MODEL_VERSION = f"{MODEL_REVISION}:{EXPORT_REVISION}"
-STAGING_HOST = "ejvymlkjxcupnkxtzdtv.supabase.co"
 FIELDS = {"body", "processed_body", "excerpt"}
 SHA256 = re.compile(r"[0-9a-f]{64}")
 MAX_BATCH = 500
@@ -57,8 +57,9 @@ class NoRedirect(HTTPRedirectHandler):
         return None
 
 
-class StagingStore:
-    def __init__(self, key: str):
+class LocalStore:
+    def __init__(self, url: str, key: str):
+        self.url = url.rstrip("/")
         self.headers = {"apikey": key, "Content-Type": "application/json"}
         if not key.startswith("sb_secret_"):
             self.headers["Authorization"] = f"Bearer {key}"
@@ -66,7 +67,7 @@ class StagingStore:
 
     def rpc(self, name: str, payload: dict):
         request = Request(
-            f"https://{STAGING_HOST}/rest/v1/rpc/{name}",
+            f"{self.url}/rest/v1/rpc/{name}",
             headers=self.headers,
             data=json.dumps(payload, allow_nan=False).encode("utf-8"),
             method="POST",
@@ -76,9 +77,9 @@ class StagingStore:
                 return json.load(response)
         except HTTPError as error:
             error.close()
-            raise BatchError("staging request failed") from None
+            raise BatchError("local Supabase request failed") from None
         except (OSError, ValueError):
-            raise BatchError("staging request failed") from None
+            raise BatchError("local Supabase request failed") from None
 
     def read(self, selection: Selection, *, include_text: bool) -> Input | None:
         rows = self.rpc("read_testimony_embedding_input", {
@@ -212,15 +213,22 @@ def fixture_report(assets: Path) -> dict:
     return {"synthetic_vectors_verified": len(records), "dimension": DIMENSION}
 
 
-def staging_store(confirm_host: str | None, *, apply: bool) -> StagingStore:
-    if os.environ.get("SUPABASE_URL", "").rstrip("/") != f"https://{STAGING_HOST}":
-        raise BatchError("SUPABASE_URL must identify the staging project")
-    if apply and confirm_host != STAGING_HOST:
-        raise BatchError("apply requires the exact staging host")
+def local_store(confirm_host: str | None, *, apply: bool) -> LocalStore:
+    url = os.environ.get("SUPABASE_URL", "")
+    parsed = urlsplit(url)
+    if (
+        parsed.scheme not in {"http", "https"}
+        or parsed.hostname not in {"localhost", "127.0.0.1", "::1"}
+        or parsed.username or parsed.password
+        or parsed.path not in ("", "/") or parsed.query or parsed.fragment
+    ):
+        raise BatchError("SUPABASE_URL must identify local Supabase on loopback")
+    if apply and confirm_host != parsed.hostname:
+        raise BatchError("apply requires the exact local host")
     key = os.environ.get("SUPABASE_SECRET_KEY") or os.environ.get("SUPABASE_SERVICE_ROLE_KEY", "")
     if not key or key.startswith("sb_publishable_"):
-        raise BatchError("a staging server key is required")
-    return StagingStore(key)
+        raise BatchError("a local Supabase server key is required")
+    return LocalStore(url, key)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -229,21 +237,21 @@ def main(argv: list[str] | None = None) -> int:
     mode.add_argument("--fixtures", action="store_true", help="validate fictional vectors locally")
     mode.add_argument("--manifest", type=Path, help="JSON selection, read-only by default")
     parser.add_argument("--model-assets", type=Path, default=ASSETS)
-    parser.add_argument("--apply", action="store_true", help="write the individually approved vectors to staging")
-    parser.add_argument("--confirm-host", help="exact staging hostname when applying")
+    parser.add_argument("--apply", action="store_true", help="write the individually approved vectors to the local database")
+    parser.add_argument("--confirm-host", help="exact local hostname when applying")
     args = parser.parse_args(argv)
 
     try:
         if args.fixtures:
             if args.apply or args.confirm_host:
-                raise BatchError("fixture verification does not write to staging")
+                raise BatchError("fixture verification does not write to Supabase")
             print(json.dumps({"model": MODEL_NAME, "model_version": MODEL_VERSION, **fixture_report(args.model_assets)}))
             return 0
 
         selections = read_selection(args.manifest)
         if args.apply and any(item.approved_sha256 is None for item in selections):
             raise BatchError("apply requires an approved SHA-256 for every selected row")
-        store = staging_store(args.confirm_host, apply=args.apply)
+        store = local_store(args.confirm_host, apply=args.apply)
         encoder = load_encoder(args.model_assets) if args.apply else None
         results = run_batch(selections, store, encoder=encoder)
         counts = Counter(row["status"] for row in results)

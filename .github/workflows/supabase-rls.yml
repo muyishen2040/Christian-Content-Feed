@@ -50,3 +50,12 @@ jobs:
             -f supabase/tests/rls.sql
       - name: Re-apply clean migration history
         run: supabase db reset
+      - name: Seed the local reader catalog and verify it can be read
+        run: |
+          PGPASSWORD=postgres psql -X -v ON_ERROR_STOP=1 \
+            -h 127.0.0.1 -p 54322 -U postgres -d postgres \
+            -f supabase/seed/local_feed.sql
+          count=$(PGPASSWORD=postgres psql -X -v ON_ERROR_STOP=1 -qAt \
+            -h 127.0.0.1 -p 54322 -U postgres -d postgres \
+            -c "SET ROLE service_role; SELECT count(*) FROM public.feed_testimony_ids f CROSS JOIN LATERAL public.read_published_story(f.id) a WHERE a.article_text IS NOT NULL;")
+          test "$count" = "5"

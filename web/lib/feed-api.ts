@@ -12,7 +12,7 @@ import type {
   RecommendationSnapshot,
 } from "./recommendations.ts";
 import { PREFERENCE_MODEL_VERSION } from "./embedding-model.ts";
-import { STAGING_URL } from "./staging-check.ts";
+import { databaseOrigin, databaseServerKey } from "./supabase-config.ts";
 
 type RecommendationEngine = ReturnType<typeof createRecommendationEngine>;
 export type Viewer = {
@@ -61,38 +61,12 @@ export type FeedSettings = { url: string; access: string; key: Buffer };
 export function databaseFeedSettings(
   env: Record<string, string | undefined>,
 ): FeedSettings | null {
-  const url = env.NEXT_PUBLIC_SUPABASE_URL;
+  const url = databaseOrigin(env);
   const secret = env.FEED_CURSOR_SECRET;
-  const access = env.SUPABASE_SECRET_KEY || env.SUPABASE_SERVICE_ROLE_KEY;
-  if (
-    !url ||
-    !secret ||
-    !/^[A-Za-z0-9+/]{43}=$/.test(secret) ||
-    !access ||
-    access.startsWith("sb_publishable_")
-  )
+  const access = databaseServerKey(env);
+  if (!url || !secret || !/^[A-Za-z0-9+/]{43}=$/.test(secret) || !access)
     return null;
-  try {
-    const parsed = new URL(url);
-    const loopback = ["localhost", "127.0.0.1", "[::1]"].includes(
-      parsed.hostname,
-    );
-    if (
-      (parsed.protocol !== "https:" &&
-        !(loopback && parsed.protocol === "http:")) ||
-      parsed.username ||
-      parsed.password ||
-      parsed.pathname !== "/" ||
-      parsed.search ||
-      parsed.hash ||
-      (env.VERCEL_ENV === "preview" && parsed.origin !== STAGING_URL) ||
-      (env.VERCEL_ENV === "production" && parsed.origin === STAGING_URL)
-    )
-      return null;
-    return { url: parsed.origin, access, key: Buffer.from(secret, "base64") };
-  } catch {
-    return null;
-  }
+  return { url, access, key: Buffer.from(secret, "base64") };
 }
 
 export function signViewer(

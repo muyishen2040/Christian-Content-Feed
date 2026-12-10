@@ -1,49 +1,31 @@
 # Vercel deployment
 
-Deploy the web app as a Next.js project with `web` as its Root Directory.
-The Git integration deploys branch previews and updates production from `main`.
+Deploy the web app as a Next.js project with `web` as its Root Directory. The Git integration deploys branch previews and updates Production from `main`.
 
 ## Configure environments
 
-1. Import the GitHub repository in Vercel. Set the Root Directory to `web`,
-   the framework to Next.js, the package manager to npm, and the production branch to `main`.
-2. Keep Preview and Production environment variables separate. Use a disposable staging
-   Supabase project for previews and a separate project for production.
-3. Keep `SUPABASE_SERVICE_ROLE_KEY` server-side. Never give a preview credentials
-   that can access production data.
-4. Choose deployment protection according to the data and intended audience. Public
-   deployments can be opened by anyone with the URL; protected ones require access.
+1. Set the framework to Next.js, the package manager to npm, and the Production branch to `main`.
+2. Use fictional data on Vercel Preview. Run database integration against [local Supabase](staging-database.md).
+3. Set hosted database credentials in Vercel Production only. Use a separate server key and bind the connection to the exact production project ref.
+4. Choose deployment protection for the intended audience. Public deployments can be opened by anyone with the URL. Protected ones require access.
 
-See [Vercel's Git integration](https://vercel.com/docs/git) and
-[deployment protection](https://vercel.com/docs/deployment-protection).
-For the separate inference service, see [embedding service](embedding-service.md).
+See [Vercel's Git integration](https://vercel.com/docs/git) and [deployment protection](https://vercel.com/docs/deployment-protection). For the separate inference service, see [embedding service](embedding-service.md).
 
-## Verify a preview
+## Verify a Preview
 
-Open the branch preview on two phones and check the page layout and content.
-Confirm collaborators can access protected previews and that a merge updates production.
-Test staging isolation with synthetic data before connecting real accounts or content.
+Open the branch Preview on two phones and check the layout with fictional stories. Check database access and isolation on the local stack.
 
-The **Vercel Preview Smoke** GitHub Actions workflow checks the fictional landing page.
-Run it from the Actions tab with the HTTPS preview URL; the workflow must exist on the
-default branch before GitHub can run it manually.
+Run the **Vercel Preview Smoke** GitHub Actions workflow with the HTTPS Preview URL. For a protected Preview, store the automation bypass token in the GitHub Actions secret `VERCEL_AUTOMATION_BYPASS_SECRET`. Keep `VERCEL_ALLOWED_PREVIEW_HOST` set to the exact Preview hostname, without a scheme. The smoke test sends the token only to that host and does not follow redirects. [Vercel's automation bypass guide](https://vercel.com/docs/deployment-protection/methods-to-bypass-deployment-protection)
 
-For a protected preview, store the automation bypass token in the GitHub Actions secret
-`VERCEL_AUTOMATION_BYPASS_SECRET`. Set `VERCEL_ALLOWED_PREVIEW_HOST` to the exact
-preview hostname, without a scheme; update it when checking a different hostname.
+## Repurpose the hosted project for Production
 
-The smoke test sends the token only to the allowed host and does not follow redirects.
-It checks reachability, not phone layout or database isolation. See
-[Vercel's automation bypass guide](https://vercel.com/docs/deployment-protection/methods-to-bypass-deployment-protection).
-
-## Check the database feed on Preview
-
-Apply the ranked-feed migration to staging. On the test branch's Vercel Preview, set `NEXT_PUBLIC_FEED_API_MODE=http` and `ENABLE_DATABASE_FEED=true`. Configure the staging URL, publishable key, server key, and a dedicated cursor secret as described in the [feed configuration](api-contracts.md#database-backed-feed).
-
-Verify that a guest can open the first two pages, that source links work, and that the fictional smoke fixtures do not appear in the feed. Use the existing health-check fixtures to test access separately. Check personalization and impression recording with a signed-in staging test account once the profile endpoint is available. Preview uses the staging project exclusively.
+1. Complete the local checks and inventory the hosted project from [MUY-46](https://linear.app/muyishen4020/issue/MUY-46). Take a protected backup and verify the recovery steps. Preserve the existing migration ledger. Identify approved stories, drafts, synthetic fixtures, and test accounts.
+2. Confirm the exact articles and text versions permitted for public display. Keep unpublished items out of the feed. Resolve verified test records using a reviewed cleanup plan. Keep public anonymous sign-in disabled for the guest browsing rollout until consent and safety work is ready.
+3. Clear Supabase credentials and database-feed flags from all Vercel Preview scopes, including branch overrides. Retire the old database-backed Preview deployments and revoke their server keys. Existing deployments keep their original environment. [Vercel's rotation guide](https://vercel.com/docs/environment-variables/rotating-secrets)
+4. Rename the existing hosted project for Production and record its ref. Verify the migration ledger before applying any outstanding reviewed migrations. Keep resets and synthetic seeds on the local stack.
+5. Set `SUPABASE_PRODUCTION_PROJECT_REF`, `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, and a fresh `SUPABASE_SECRET_KEY` in Vercel Production. Generate a separate 32-byte base64 `FEED_CURSOR_SECRET`, set `NEXT_PUBLIC_FEED_API_MODE=http` and `ENABLE_DATABASE_FEED=true`, then redeploy.
+6. From a fresh browser, verify guest pagination, approved article text, and publisher links. Confirm drafts and fictional fixtures stay out of the feed and a new Preview starts in mock mode. Record the deployment and checks in [MUY-47](https://linear.app/muyishen4020/issue/MUY-47).
 
 ## Roll back
 
-If a preview fails, fix the branch and push a new commit. If production breaks, revert
-the change or redeploy the last known-good deployment, then check the page and logs.
-Do not connect a preview to production data to debug a deployment.
+If Production needs to pause, disable `ENABLE_DATABASE_FEED`, set `NEXT_PUBLIC_FEED_API_MODE=mock`, and redeploy with the current production configuration. Use the protected backup and a reviewed forward migration for database recovery.

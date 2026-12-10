@@ -14,7 +14,7 @@ Safety properties, each covered by a test in pipeline/tests/test_loader.py:
 - A write needs `--confirm-host` to equal the host in SUPABASE_URL, so a wrong environment is
   refused. The service-role key is read from SUPABASE_SERVICE_ROLE_KEY and never printed.
 
-Use staging credentials only (see MUY-46). The standard library only.
+Test with local Supabase. Run reviewed production imports as a separate operation.
 """
 
 from __future__ import annotations
@@ -221,18 +221,26 @@ class RestStore:
         self._request("POST", "/testimonies", rows, prefer="return=minimal")
 
 
-def _store_from_env(confirm_host: str | None) -> RestStore:
+def database_environment(confirm_host: str | None, *, local_only: bool = False) -> tuple[str, str]:
     url = os.environ.get("SUPABASE_URL", "")
-    key = os.environ.get("SUPABASE_SERVICE_ROLE_KEY", "")
+    key = os.environ.get("SUPABASE_SECRET_KEY") or os.environ.get("SUPABASE_SERVICE_ROLE_KEY", "")
     parsed = urllib.parse.urlparse(url)
-    if not url or not key:
-        raise LoadRefused("set SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY (staging values) to write")
+    if not url or not key or key.startswith("sb_publishable_"):
+        raise LoadRefused("set SUPABASE_URL and a Supabase server key to write")
     local = parsed.hostname in {"localhost", "127.0.0.1", "::1"}
+    if local_only and not local:
+        raise LoadRefused("this workflow requires a loopback Supabase URL")
     if parsed.scheme != "https" and not (local and parsed.scheme == "http"):
         raise LoadRefused("SUPABASE_URL must be https (http is allowed only for localhost)")
+    if parsed.username or parsed.password or parsed.path not in ("", "/") or parsed.query or parsed.fragment:
+        raise LoadRefused("SUPABASE_URL must be a bare origin")
     if confirm_host != parsed.hostname:
         raise LoadRefused("--confirm-host must equal the host in SUPABASE_URL; nothing written")
-    return RestStore(url, key)
+    return url, key
+
+
+def _store_from_env(confirm_host: str | None) -> RestStore:
+    return RestStore(*database_environment(confirm_host))
 
 
 def main(argv: list[str] | None = None) -> int:

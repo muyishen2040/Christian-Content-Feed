@@ -236,25 +236,36 @@ test("requires same origin and ownership for measurements and makes an identical
   assert.equal(events.size, 1);
 });
 
-test("limits Vercel Preview to staging and refuses the staging URL in production", () => {
-  const url = "https://ejvymlkjxcupnkxtzdtv.supabase.co";
+test("database feeds use local Supabase or the designated production project", () => {
+  const ref = "abcdefghijklmnopqrst";
+  const url = `https://${ref}.supabase.co`;
   const config = {
     NEXT_PUBLIC_SUPABASE_URL: url + "/",
+    SUPABASE_PRODUCTION_PROJECT_REF: ref,
     SUPABASE_SECRET_KEY: "sb_secret_fixture",
     FEED_CURSOR_SECRET: key.toString("base64"),
   };
   assert.equal(
-    databaseFeedSettings({ ...config, VERCEL_ENV: "preview" }).url,
+    databaseFeedSettings({ ...config, VERCEL_ENV: "production" }).url,
     url,
   );
   assert.equal(
-    databaseFeedSettings({ ...config, VERCEL_ENV: "production" }),
+    databaseFeedSettings({ ...config, VERCEL_ENV: "preview" }),
+    null,
+  );
+  assert.equal(databaseFeedSettings(config), null);
+  assert.equal(
+    databaseFeedSettings({
+      ...config,
+      VERCEL_ENV: "production",
+      SUPABASE_PRODUCTION_PROJECT_REF: undefined,
+    }),
     null,
   );
   assert.equal(
     databaseFeedSettings({
       ...config,
-      VERCEL_ENV: "preview",
+      VERCEL_ENV: "production",
       NEXT_PUBLIC_SUPABASE_URL: "https://example.invalid",
     }),
     null,
@@ -262,8 +273,19 @@ test("limits Vercel Preview to staging and refuses the staging URL in production
   assert.equal(
     databaseFeedSettings({
       ...config,
+      VERCEL_ENV: "production",
       SUPABASE_SECRET_KEY: "sb_publishable_fixture",
     }),
     null,
   );
+  const local = {
+    ...config,
+    NEXT_PUBLIC_SUPABASE_URL: "http://127.0.0.1:54321",
+  };
+  assert.equal(databaseFeedSettings(local).url, local.NEXT_PUBLIC_SUPABASE_URL);
+  assert.equal(
+    databaseFeedSettings({ ...local, VERCEL_ENV: "production" }),
+    null,
+  );
+  assert.equal(databaseFeedSettings({ ...local, VERCEL_ENV: "preview" }), null);
 });

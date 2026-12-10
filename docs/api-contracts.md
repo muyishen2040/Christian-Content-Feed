@@ -71,9 +71,9 @@ All successful responses are JSON. `ApiError` from the HTTP adapter exposes `sta
 
 ## Database-backed feed
 
-Set `ENABLE_DATABASE_FEED=true` for the server. In Vercel Preview set `NEXT_PUBLIC_FEED_API_MODE=http` and the staging `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY`. Set a staging `SUPABASE_SECRET_KEY` or `SUPABASE_SERVICE_ROLE_KEY` server-side. Set a separate random 32-byte base64 `FEED_CURSOR_SECRET` per environment. Apply the feed migration before enabling this mode.
+Set `ENABLE_DATABASE_FEED=true` and `NEXT_PUBLIC_FEED_API_MODE=http` for [local staging](staging-database.md) or [Production](deployment.md#repurpose-the-hosted-project-for-production). Configure that environment's Supabase URL, publishable key, server key, and random 32-byte base64 `FEED_CURSOR_SECRET`. Vercel Production accepts the exact host identified by `SUPABASE_PRODUCTION_PROJECT_REF`. Vercel Preview uses the mock feed.
 
-The engine uses [the approved catalog and ranking snapshot](recommendations.md). The normal feed excludes the explicitly marked staging fixtures. The Preview health check can still read them. Feed responses contain approved metadata and source attribution.
+The engine uses [the approved catalog and ranking snapshot](recommendations.md). The feed excludes explicitly marked staging fixtures. Responses contain approved metadata and source attribution.
 
 `GET /api/stories/:id` returns `{ story, articleText }` for an eligible published record. The response is uncached. The server returns the processed text when its saved display approval matches the current version. Otherwise `articleText` is null. Missing or ineligible stories return 404, and database outages return 503. Raw article text stays private.
 
