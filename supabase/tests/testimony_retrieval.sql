@@ -25,10 +25,15 @@ VALUES
    'rank-5', 'Synthetic old opening', 'Example', 'Old opening', 'Fictional A', ARRAY['hope'],
    'approved', 'approved', 'published', '2026-11-05T00:00:00Z');
 
+UPDATE public.testimonies SET source_url = 'https://example.invalid/story/' || content_hash
+WHERE content_hash IN ('rank-1','rank-2','rank-3','rank-4','rank-5');
+
 DO $$
 BEGIN
   IF has_function_privilege('anon', 'public.retrieve_testimony_candidates(extensions.vector,text,text,uuid[],integer)', 'EXECUTE')
      OR has_function_privilege('authenticated', 'public.retrieve_testimony_candidates(extensions.vector,text,text,uuid[],integer)', 'EXECUTE')
+     OR has_function_privilege('anon', 'public.list_editorial_testimony_candidates(uuid[],integer)', 'EXECUTE')
+     OR has_function_privilege('authenticated', 'public.read_ranked_testimonies(uuid[],integer)', 'EXECUTE')
   THEN RAISE EXCEPTION 'vector retrieval must stay server-only'; END IF;
 END;
 $$;
@@ -63,6 +68,27 @@ BEGIN
   FROM public.retrieve_testimony_candidates(query_vector,'fixture','r1:e1',ARRAY[closest,NULL]::uuid[],1) r;
   IF matches IS DISTINCT FROM ARRAY[less_related] THEN
     RAISE EXCEPTION 'excluded IDs must stay out of retrieval';
+  END IF;
+
+  SELECT array_agg(e.testimony_id) INTO matches
+  FROM public.list_editorial_testimony_candidates(ARRAY[changing,closest], 4) e;
+  IF matches IS DISTINCT FROM ARRAY['00000000-0000-4000-8000-000000002303'::uuid,less_related] THEN
+    RAISE EXCEPTION 'editorial fallback must be ordered and exclude drafts and dismissed items';
+  END IF;
+
+  SELECT array_agg(p.id) INTO matches
+  FROM public.read_ranked_testimonies(
+    ARRAY[less_related,'00000000-0000-4000-8000-000000002304'::uuid,closest], 4
+  ) p;
+  IF matches IS DISTINCT FROM ARRAY[less_related,closest] THEN
+    RAISE EXCEPTION 'page rehydration must preserve order and hide drafts';
+  END IF;
+
+  UPDATE public.sources SET rights_status='revoked' WHERE id='00000000-0000-4000-8000-000000002310';
+  SELECT array_agg(p.id) INTO matches
+  FROM public.read_ranked_testimonies(ARRAY[less_related,closest], 4) p;
+  IF matches IS DISTINCT FROM ARRAY[closest] THEN
+    RAISE EXCEPTION 'revoked sources must disappear from existing snapshots';
   END IF;
 
   IF EXISTS (SELECT 1 FROM public.retrieve_testimony_candidates('[1,0]'::extensions.vector,'fixture','r1:e1'))
