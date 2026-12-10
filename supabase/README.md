@@ -18,7 +18,8 @@
 | `sources` | service-role only; contains private crawler notes and rights evidence |
 | `testimonies` | approved public metadata only; full bodies remain private |
 | `published_testimonies` | approved metadata for public and service-side feed reads |
-| `testimony_embeddings` | service-role only, versioned by model/version/dimension |
+| `testimony_embeddings` | Service-role only. Stores model/export versions and the approved input hash. |
+| `current_testimony_embeddings` | Service-role view for ranking. Includes current vectors for approved published testimonies. |
 | `user_profiles` | own metadata read/delete; profile writes are server-only |
 | `feedback` | own event records only; `(user_id,request_id)` is idempotent |
 | `saved_testimonies` | own saved set only; updates require a transactional backend |
