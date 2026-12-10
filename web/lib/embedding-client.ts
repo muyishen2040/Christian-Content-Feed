@@ -2,9 +2,7 @@ import "server-only";
 
 import { getVercelOidcToken } from "@vercel/oidc";
 
-const EXPECTED_MODEL = "BAAI/bge-small-zh-v1.5";
-const EXPECTED_REVISION = "7999e1d3359715c523056ef9478215996d62a620";
-const EXPECTED_EXPORT = "fcecc3c5fef6becfa2b2bdda15c1c938857be534";
+import { BGE_MODEL } from "./embedding-model.ts";
 
 export type Embedding = {
   vector: number[];
@@ -61,12 +59,12 @@ export async function embedEligibleText(
     if (!result || typeof result !== "object") return null;
     const value = result as Partial<Embedding>;
     if (
-      value.model !== EXPECTED_MODEL ||
-      value.revision !== EXPECTED_REVISION ||
-      value.export_revision !== EXPECTED_EXPORT ||
-      value.dimension !== 512 ||
+      value.model !== BGE_MODEL.name ||
+      value.revision !== BGE_MODEL.revision ||
+      value.export_revision !== BGE_MODEL.exportRevision ||
+      value.dimension !== BGE_MODEL.dimension ||
       !Array.isArray(value.vector) ||
-      value.vector.length !== 512 ||
+      value.vector.length !== BGE_MODEL.dimension ||
       !value.vector.every(
         (item) => typeof item === "number" && Number.isFinite(item),
       )
