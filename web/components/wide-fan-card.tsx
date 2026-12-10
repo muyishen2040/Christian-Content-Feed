@@ -10,6 +10,7 @@ type WideFanCardProps = {
   story: Story;
   index: number;
   rank: number;
+  illustrationSlot: number;
   styleId: FeedStyleId;
   saved: boolean;
   isTop: boolean;
@@ -22,6 +23,7 @@ export function WideFanCard({
   story,
   index,
   rank,
+  illustrationSlot,
   styleId,
   saved,
   isTop,
@@ -29,7 +31,7 @@ export function WideFanCard({
   isPeeking,
   onCardRef,
 }: WideFanCardProps) {
-  const visual = storyVisual(story, rank);
+  const visual = storyVisual(story, rank, illustrationSlot);
   const topicLabel = story.topics[0] ?? "生命見證";
   const numberLabel = String(rank).padStart(2, "0");
   const cnVolume = chineseVolumeNumeral(rank);
@@ -38,8 +40,7 @@ export function WideFanCard({
     ? (mockArticleParagraphs[story.id] ?? [])
     : [];
   const summary = storySummary(story);
-  const peekPrimary = mockParagraphs[0] ?? summary;
-  const peekSecondary = mockParagraphs[1] ?? null;
+  const peekText = summary ?? mockParagraphs[0];
 
   const coverStyle = visual.backgroundImage
     ? { backgroundImage: visual.backgroundImage }
@@ -197,23 +198,13 @@ export function WideFanCard({
         )}
       </div>
 
-      {/* Hold-to-Peek overlay: safe React text nodes, never fabricates real source prose */}
       <div className="wf-peek-veil" aria-hidden={!isPeeking}>
         <span className="wf-peek-kicker">
           {topicLabel} · {sourceLabel}
         </span>
         <h3 className="wf-peek-title">{story.title}</h3>
         <div className="wf-peek-rule" aria-hidden="true" />
-        {peekPrimary ? <p className="wf-peek-prose">{peekPrimary}</p> : null}
-        {peekSecondary ? (
-          <p className="wf-peek-prose dim">{peekSecondary}</p>
-        ) : null}
-        <div className="wf-peek-foot">
-          <span>
-            {story.isMock ? "虛構預覽" : summary ? "經審核摘要" : "原始來源"}
-          </span>
-          <span>{sourceLabel}</span>
-        </div>
+        {peekText ? <p className="wf-peek-prose">{peekText}</p> : null}
       </div>
     </article>
   );

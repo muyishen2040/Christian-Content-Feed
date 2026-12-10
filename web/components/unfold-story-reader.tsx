@@ -11,6 +11,7 @@ import { usePublishedStory } from "./use-published-story";
 
 type UnfoldStoryReaderProps = {
   entry: FeedEntry | null;
+  illustrationSlot?: number;
   reaction: "interested" | "not_for_me" | null;
   saved: boolean;
   busy: boolean;
@@ -31,6 +32,7 @@ function UnfoldPublishedArticle({ id }: { id: string }) {
 
 export function UnfoldStoryReader({
   entry,
+  illustrationSlot,
   reaction,
   saved,
   busy,
@@ -82,7 +84,7 @@ export function UnfoldStoryReader({
 
   const { story } = entry;
   const summary = storySummary(story);
-  const visual = storyVisual(story, Math.max(1, story.rank));
+  const visual = storyVisual(story, Math.max(1, story.rank), illustrationSlot);
   const paragraphs = story.isMock
     ? (mockArticleParagraphs[story.id] ?? [])
     : [];

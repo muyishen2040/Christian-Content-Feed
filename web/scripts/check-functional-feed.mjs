@@ -62,6 +62,7 @@ try {
   // before reaching any real service or publisher. No authentic content used.
   const page = await newPage();
   const events = [];
+  const articleRequests = [];
   const cursors = [];
   // Hold the first mocked response until the loading state has actually been
   // observed. An immediately fulfilled mock can skip the transient skeleton.
@@ -90,6 +91,7 @@ try {
     (url) => url.pathname.startsWith("/api/stories/"),
     (route) => {
       const id = new URL(route.request().url()).pathname.split("/").at(-1);
+      articleRequests.push(id);
       const story = stories.find((item) => item.id === id);
       if (!story) return route.fulfill({ status: 404 });
 
@@ -132,6 +134,14 @@ try {
     bundledCovers.every((image) => image.includes("/testimony-covers/")),
   );
   assert.equal(new Set(bundledCovers).size, 4);
+  const deckCovers = await page
+    .locator('[data-testid="testimony-card"] .story-cover')
+    .evaluateAll((covers) =>
+      covers.map((cover) => cover.style.backgroundImage),
+    );
+  deckCovers.forEach((cover, index) =>
+    assert.notEqual(cover, deckCovers[(index + 1) % deckCovers.length]),
+  );
   assert.equal(await page.getByText("精選故事 · 從這裡開始探索").count(), 1);
 
   // Centered first card emits a single batch-attributed impression after 1s
@@ -157,7 +167,30 @@ try {
   );
 
   // The first card has approved full text and keeps its publisher link.
-  await page.locator('[data-fan-card-active="true"]').first().click();
+  const activeCard = page.locator('[data-fan-card-active="true"]').first();
+  assert.equal(
+    await activeCard.locator(".pl-sum").textContent(),
+    stories[0].summary,
+  );
+  const box = await activeCard.boundingBox();
+  assert.ok(box);
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  const peek = activeCard.locator(
+    '.wf-peek-veil[aria-hidden="false"] .wf-peek-prose',
+  );
+  await peek.waitFor();
+  assert.equal(await peek.textContent(), stories[0].summary);
+  assert.ok(
+    await peek.evaluate(
+      (element) => element.scrollHeight <= element.clientHeight,
+    ),
+  );
+  await page.mouse.up();
+  await peek.waitFor({ state: "detached" });
+
+  assert.equal(articleRequests.filter((id) => id === stories[0].id).length, 1);
+  await activeCard.click();
   await page.getByTestId("unfold-reader").waitFor();
   const original = page.getByRole("link", {
     name: /前往原始見證：測試見證故事 1/,
@@ -176,6 +209,7 @@ try {
     "核准顯示的第一段。",
     "核准顯示的第二段。",
   ]);
+  assert.equal(articleRequests.filter((id) => id === stories[0].id).length, 1);
   await page.keyboard.press("Escape");
   await page.getByTestId("unfold-reader").waitFor({ state: "detached" });
 

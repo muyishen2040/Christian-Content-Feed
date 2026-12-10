@@ -9,6 +9,8 @@ import { StyleSwitcherOrb } from "./style-switcher";
 import { WideFanCard } from "./wide-fan-card";
 import { UnfoldStoryReader } from "./unfold-story-reader";
 import { WelcomePrompt } from "./welcome-prompt";
+import { warmPublishedStory } from "./use-published-story";
+import { fanIllustrationSlot } from "@/lib/story-visual";
 import {
   computeFanSlot,
   createWheelStepTracker,
@@ -86,6 +88,21 @@ export function FeedExperience() {
       entries.find((entry) => entry.story.id === unfoldedStoryId) ??
       null)
     : null;
+  const unfoldedIndex = visibleEntries.findIndex(
+    ({ story }) => story.id === unfoldedStoryId,
+  );
+
+  const activeStoryId = activeEntry?.story.isMock
+    ? undefined
+    : activeEntry?.story.id;
+  useEffect(() => {
+    if (!activeStoryId || unfoldedStoryId) return;
+    const timer = window.setTimeout(() => {
+      if (document.visibilityState === "visible")
+        warmPublishedStory(activeStoryId);
+    }, 300);
+    return () => window.clearTimeout(timer);
+  }, [activeStoryId, unfoldedStoryId]);
 
   // Initial feed fetch
   useEffect(() => {
@@ -579,6 +596,10 @@ export function FeedExperience() {
             onPointerMove={handleStagePointerMove}
             onPointerUp={finishStagePointer}
             onPointerCancel={finishStagePointer}
+            onContextMenu={(event) => {
+              if ((event.target as HTMLElement).closest("[data-fan-index]"))
+                event.preventDefault();
+            }}
           >
             {visibleEntries.map((entry, index) => {
               const story = entry.story;
@@ -600,6 +621,7 @@ export function FeedExperience() {
                   story={story}
                   index={index}
                   rank={story.rank || index + 1}
+                  illustrationSlot={fanIllustrationSlot(index, count)}
                   styleId={styleId}
                   saved={isSaved}
                   isTop={isTop}
@@ -652,6 +674,11 @@ export function FeedExperience() {
       {/* Seamless Unfold Full-Screen Reading View */}
       <UnfoldStoryReader
         entry={unfoldedEntry}
+        illustrationSlot={
+          unfoldedIndex >= 0
+            ? fanIllustrationSlot(unfoldedIndex, count)
+            : undefined
+        }
         reaction={unfoldedFeedback?.reaction ?? null}
         saved={Boolean(unfoldedFeedback?.saved)}
         busy={Boolean(unfoldedFeedback?.busy) || savedLoading || !!savedError}

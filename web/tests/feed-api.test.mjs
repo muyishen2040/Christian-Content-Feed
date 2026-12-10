@@ -123,6 +123,33 @@ function post(deps, event, requestOrigin = origin) {
 }
 const queryFor = (value) => "?limit=1&cursor=" + encodeURIComponent(value);
 
+test(
+  "reads the first page while the snapshot write is pending",
+  { timeout: 2000 },
+  async () => {
+    const { deps, snapshots } = fixture();
+    const write = Promise.withResolvers();
+    const pageStarted = Promise.withResolvers();
+    const saveSnapshot = deps.saveSnapshot;
+    const readPage = deps.recommendations.page;
+    deps.saveSnapshot = async (...args) => {
+      await write.promise;
+      await saveSnapshot(...args);
+    };
+    deps.recommendations.page = async (...args) => {
+      pageStarted.resolve();
+      return readPage(...args);
+    };
+
+    const response = get(deps, "?limit=1");
+    await pageStarted.promise;
+    assert.equal(snapshots.size, 0);
+    write.resolve();
+    assert.equal((await response).status, 200);
+    assert.equal(snapshots.size, 1);
+  },
+);
+
 test("owns the signed snapshot and continues without re-ranking or recording impressions on GET", async () => {
   const { deps, state, events, snapshots, batches } = fixture();
   const first = await (await get(deps, "?limit=1")).json();

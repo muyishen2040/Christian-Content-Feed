@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { storySummary, storyVisual } from "../lib/story-visual.ts";
+import {
+  fanIllustrationSlot,
+  storySummary,
+  storyVisual,
+} from "../lib/story-visual.ts";
 import { storySchema } from "../lib/contracts.ts";
 import { mockStories } from "../lib/mock-data.ts";
 
@@ -13,6 +17,17 @@ const real = {
 test("fictional fixtures use distinct, clearly illustrative demo backgrounds", () => {
   assert.equal(storyVisual(mockStories[0], 1).className, "story-cover--0");
   assert.equal(storyVisual(mockStories[1], 2).className, "story-cover--1");
+});
+
+test("adjacent deck cards use different illustration slots even when wrapping", () => {
+  for (let count = 2; count <= 20; count++) {
+    const slots = Array.from({ length: count }, (_, index) =>
+      fanIllustrationSlot(index, count),
+    );
+    slots.forEach((slot, index) =>
+      assert.notEqual(slot, slots[(index + 1) % count]),
+    );
+  }
 });
 
 test("unapproved or missing thumbnails use a stable bundled cover", () => {
