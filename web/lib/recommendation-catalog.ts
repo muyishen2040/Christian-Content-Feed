@@ -19,7 +19,7 @@ const candidate = z.object({
   published_at: timestamp,
 });
 const similar = candidate.extend({ similarity: z.number() });
-const published = z.object({
+export const publishedStoryRow = z.object({
   id: z.uuid(),
   content_type: z.literal("testimony"),
   title: z.string(),
@@ -29,6 +29,20 @@ const published = z.object({
   topics: z.array(z.string()),
   published_at: timestamp,
 });
+
+export function mapPublishedStory(row: z.infer<typeof publishedStoryRow>) {
+  return storySchema.parse({
+    id: row.id,
+    contentType: row.content_type,
+    title: row.title,
+    summary: row.excerpt,
+    sourceName: row.source_name,
+    sourceUrl: row.source_url,
+    topics: row.topics,
+    publishedAt: new Date(row.published_at).toISOString(),
+    isMock: false,
+  });
+}
 
 function asCandidate(row: z.infer<typeof candidate>): RecommendationCandidate {
   return {
@@ -82,22 +96,7 @@ export function createSupabaseRecommendationCatalog(
         p_ids: ids,
         p_limit: limit,
       });
-      return z
-        .array(published)
-        .parse(rows)
-        .map((row) =>
-          storySchema.parse({
-            id: row.id,
-            contentType: row.content_type,
-            title: row.title,
-            summary: row.excerpt,
-            sourceName: row.source_name,
-            sourceUrl: row.source_url,
-            topics: row.topics,
-            publishedAt: new Date(row.published_at).toISOString(),
-            isMock: false,
-          }),
-        );
+      return z.array(publishedStoryRow).parse(rows).map(mapPublishedStory);
     },
   };
 }

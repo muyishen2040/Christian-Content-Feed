@@ -15,7 +15,9 @@ test("fictional fixtures use distinct, clearly illustrative demo backgrounds", (
   assert.equal(storyVisual(mockStories[1], 2).className, "story-cover--1");
 });
 
-test("unapproved or missing thumbnails always use a text-first fallback", () => {
+test("unapproved or missing thumbnails use a stable bundled cover", () => {
+  const visual = storyVisual(real, 1);
+  assert.match(visual.backgroundImage, /\/testimony-covers\/[^/]+\.webp/);
   for (const story of [
     real,
     { ...real, thumbnailUrl: "https://images.example/cover.png" },
@@ -30,9 +32,13 @@ test("unapproved or missing thumbnails always use a text-first fallback", () => 
       thumbnailApproved: true,
     },
   ]) {
-    assert.equal(storyVisual(story, 1).hasImage, false);
-    assert.equal(storyVisual(story, 1).className, "story-cover--no-image");
+    assert.deepEqual(storyVisual(story, 3), visual);
   }
+  const other = { ...real, id: "00000000-0000-4000-8000-000000000002" };
+  assert.notEqual(
+    storyVisual(other, 1).backgroundImage,
+    visual.backgroundImage,
+  );
 });
 
 test("approved HTTPS thumbnail is allowed and non-mock source attribution is required", () => {

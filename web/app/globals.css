@@ -842,10 +842,31 @@ body:has(.wf-unfold-view) .feedback-notice {
 .story-cover--no-image {
   background-image: linear-gradient(155deg, #546c5b 0%, #243b2c 100%);
 }
-.story-cover--authorized-image {
+.story-cover--authorized-image,
+.story-cover--illustration {
   background-color: #344a3c;
   background-position: center;
   background-size: cover;
+}
+.story-article-text {
+  font-size: 1.0625rem;
+  line-height: 1.9;
+  overflow-wrap: anywhere;
+}
+.story-article-text p {
+  margin: 0 0 1.1em;
+}
+.story-article-text h2,
+.story-article-text h3 {
+  margin: 1.5em 0 0.55em;
+  font-weight: 700;
+  line-height: 1.45;
+}
+.story-article-text h2 {
+  font-size: 1.35em;
+}
+.story-article-text h3 {
+  font-size: 1.15em;
 }
 .story-original-actions {
   border-top: 1px solid var(--ui-border);

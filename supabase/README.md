@@ -25,7 +25,7 @@
 | `saved_testimonies` | own saved set only; updates require a transactional backend |
 | `feed_events` | own impressions/events only |
 
-`testimonies.body` is a nullable, private text column that can hold original article text. There is no separate database column for processed text yet. A future `processed_body` column could hold the cleaned version without overwriting the original; this needs a schema and pipeline change. Full-text access through the app also needs a separate API.
+`testimonies.body` holds private original article text. `processed_body` holds the prepared version separately. The reader can serve the processed version for eligible published stories with a matching `display_body_sha256` approval. Direct public table access remains limited to approved metadata.
 
 Supabase Auth anonymous sessions have a **signed-in `authenticated` JWT role** with `auth.uid()`. A bare Supabase `anon` project key has no owner ID and cannot read private profiles, feedback, Saved, or events. Never expose the service-role key to frontend or previews.
 
