@@ -14,9 +14,9 @@ python ml-service/embed_testimonies.py --fixtures
 
 The fixture run generates 30 fictional vectors and checks that each has 512 finite values and unit length. It uses the local model files and needs no database credentials. Pass `--model-assets PATH` to reuse an existing model cache. The batch checks both asset hashes before inference.
 
-## Run a reviewed batch against staging
+## Run a reviewed batch against local staging
 
-Apply the versioned embeddings migration to staging first. Set `SUPABASE_URL` to the staging API URL and load `SUPABASE_SECRET_KEY` from your secret store. A legacy `SUPABASE_SERVICE_ROLE_KEY` also works. Use a private environment and keep the credentials out of notebook cells, output, and Git. In Colab, use a Python 3.12 runtime or environment and supply the staging key through its secret store.
+Apply the versioned embeddings migration to [local Supabase](staging-database.md). Set `SUPABASE_URL` to the loopback API URL and load the local `SUPABASE_SECRET_KEY`. A legacy `SUPABASE_SERVICE_ROLE_KEY` also works. Keep keys out of notebook cells, output, and Git. Handle production embedding updates through the reviewed release workflow.
 
 1. Save an input selection under the ignored `pipeline/work/` directory. List each testimony UUID and exactly one allowed field. Choose `body` for the original opening, `processed_body` for the formatted opening, or `excerpt` when only the editorial summary is approved for embeddings.
 
@@ -33,7 +33,7 @@ Apply the versioned embeddings migration to staging first. Set `SUPABASE_URL` to
 3. Review the title and chosen text and confirm permission to use that version specifically for embeddings. Add the corresponding `input_sha256` from the dry-run report to the manifest as `approved_sha256`. Exclude any entries without permission. The apply command requires an approved hash for every selected row.
 
    ```sh
-   python ml-service/embed_testimonies.py --manifest pipeline/work/embedding-inputs.json --apply --confirm-host ejvymlkjxcupnkxtzdtv.supabase.co
+   python ml-service/embed_testimonies.py --manifest pipeline/work/embedding-inputs.json --apply --confirm-host 127.0.0.1
    ```
 
 Apply rechecks source and testimony approval and the exact passage hash before saving a vector. If the text changes during a run, review and approve the new hash before retrying. The hash covers the title and entire selected field so a text revision requires a new approval, even when the edit falls beyond the token limit. The output reports status, IDs, and hashes without article text or vector values.

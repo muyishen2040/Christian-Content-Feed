@@ -6,15 +6,14 @@ import pytest
 from embed_testimonies import (
     DIMENSION,
     MODEL_VERSION,
-    STAGING_HOST,
     BatchError,
     Input,
     Selection,
-    StagingStore,
+    LocalStore,
     passage_hash,
     read_selection,
     run_batch,
-    staging_store,
+    local_store,
     synthetic_records,
 )
 
@@ -117,7 +116,7 @@ def test_manifest_rejects_duplicates_and_invalid_fields(tmp_path):
 
 
 def test_database_rpcs_send_the_approved_hash_and_vector_without_raw_text(monkeypatch):
-    store = StagingStore("sb_secret_synthetic")
+    store = LocalStore("http://127.0.0.1:54321", "sb_secret_synthetic")
     requests = []
 
     def rpc(name, data):
@@ -137,15 +136,15 @@ def test_database_rpcs_send_the_approved_hash_and_vector_without_raw_text(monkey
     assert PASSAGE not in str(requests)
 
 
-def test_write_guard_uses_exact_staging_host(monkeypatch):
+def test_write_guard_uses_exact_local_host(monkeypatch):
     monkeypatch.setenv("SUPABASE_URL", "https://production.example")
     monkeypatch.setenv("SUPABASE_SECRET_KEY", "sb_secret_test")
-    with pytest.raises(BatchError, match="staging project"):
-        staging_store(STAGING_HOST, apply=True)
-    monkeypatch.setenv("SUPABASE_URL", "https://" + STAGING_HOST)
-    with pytest.raises(BatchError, match="exact staging host"):
-        staging_store(None, apply=True)
-    assert isinstance(staging_store(STAGING_HOST, apply=True), StagingStore)
+    with pytest.raises(BatchError, match="local Supabase"):
+        local_store("production.example", apply=True)
+    monkeypatch.setenv("SUPABASE_URL", "http://127.0.0.1:54321")
+    with pytest.raises(BatchError, match="exact local host"):
+        local_store(None, apply=True)
+    assert isinstance(local_store("127.0.0.1", apply=True), LocalStore)
 
 
 def test_fixture_selection_contains_30_distinct_fictional_passages():

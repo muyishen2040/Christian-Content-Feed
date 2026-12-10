@@ -1,4 +1,4 @@
-"""Prepare, review, and apply article text to existing staging drafts."""
+"""Prepare, review, and apply article text to existing local drafts."""
 
 from __future__ import annotations
 
@@ -16,7 +16,7 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 from pipeline.article_html import ArticleError, extract
 from pipeline.importers import common, luke54
-from pipeline.loader import RestStore, StoreError
+from pipeline.loader import LoadRefused, RestStore, StoreError, database_environment
 
 _MAX_ITEMS = 50
 _MAX_PAGE_BYTES = 3_000_000
@@ -25,7 +25,6 @@ _EXTERNAL_ID = re.compile(r"(luke54|donghu)-[1-9][0-9]{0,17}")
 _UUID = re.compile(r"[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}")
 _VERSION = "html-extraction-v1"
 _ROOT = Path(__file__).resolve().parents[1]
-_STAGING_HOST = "ejvymlkjxcupnkxtzdtv.supabase.co"
 _SOURCES = {"luke54": {"www.luke54.org", "luke54.org"}, "donghu": {"dhchurch.org.tw"}}
 _STATES = {"ready", "needs_review", "held", "failed"}
 
@@ -263,13 +262,10 @@ def _report(stage: str, statuses: list[dict]) -> None:
 
 
 def _open_store(host: str) -> DraftStore:
-    url = os.environ.get("SUPABASE_URL", "").rstrip("/")
-    if host != _STAGING_HOST or url != f"https://{_STAGING_HOST}":
-        raise Refused("confirm the project host and set SUPABASE_URL to the staging project URL")
-    key = os.environ.get("SUPABASE_SECRET_KEY") or os.environ.get("SUPABASE_SERVICE_ROLE_KEY")
-    if not key or key.startswith("sb_publishable_"):
-        raise Refused("set a staging SUPABASE_SECRET_KEY or legacy SUPABASE_SERVICE_ROLE_KEY")
-    return DraftStore(url, key)
+    try:
+        return DraftStore(*database_environment(host, local_only=True))
+    except (LoadRefused, ValueError) as error:
+        raise Refused("set a local Supabase URL and server key, and confirm the exact host") from error
 
 
 def main(argv: list[str] | None = None) -> int:

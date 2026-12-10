@@ -1,6 +1,7 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server.js";
 import { isTemporaryAuthError } from "./lib/auth-errors.ts";
+import { databaseOrigin } from "./lib/supabase-config.ts";
 
 // Keeps a returning visitor's Supabase session fresh. It only runs for /api routes and only when the
 // browser already has Supabase cookies, so first-time visitors and bots reading public pages cost no
@@ -20,7 +21,7 @@ export async function refreshSession(
   request: NextRequest,
   createClient: typeof createServerClient,
 ) {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const url = databaseOrigin(process.env);
   const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
   const hasSession = request.cookies
     .getAll()

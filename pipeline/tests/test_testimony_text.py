@@ -11,7 +11,8 @@ LUKE_ID = "luke54-900001"
 DONGHU_ID = "donghu-910001"
 LUKE = "https://www.luke54.org/articles/900001"
 DONGHU = "https://dhchurch.org.tw/2030/01/01/fictional/"
-STAGING = "ejvymlkjxcupnkxtzdtv.supabase.co"
+LOCAL_HOST = "127.0.0.1"
+LOCAL_URL = "http://127.0.0.1:54321"
 DRAFT = {
     "id": "00000000-0000-4000-8000-000000000001",
     "external_id": LUKE_ID,
@@ -108,7 +109,7 @@ def test_url_cannot_be_swapped_or_leave_approved_article_paths(url):
 
 def test_apply_uses_atomic_filters_and_sends_only_two_text_fields(monkeypatch):
     calls = []
-    store = text.DraftStore("https://" + STAGING, "sb_secret_test")
+    store = text.DraftStore(LOCAL_URL, "sb_secret_test")
 
     def request(method, path, body, prefer):
         calls.append((method, parse_qs(urlsplit(path).query), body, prefer))
@@ -130,13 +131,13 @@ def test_apply_uses_atomic_filters_and_sends_only_two_text_fields(monkeypatch):
     assert preference == "return=representation"
 
 
-def test_stage_guard_rejects_other_projects_and_accepts_secret_key(monkeypatch):
+def test_local_guard_rejects_hosted_projects_and_accepts_secret_key(monkeypatch):
     monkeypatch.setenv("SUPABASE_URL", "https://production.supabase.co")
     monkeypatch.setenv("SUPABASE_SECRET_KEY", "sb_secret_test")
     with pytest.raises(text.Refused):
         text._open_store("production.supabase.co")
-    monkeypatch.setenv("SUPABASE_URL", "https://" + STAGING)
-    store = text._open_store(STAGING)
+    monkeypatch.setenv("SUPABASE_URL", LOCAL_URL)
+    store = text._open_store(LOCAL_HOST)
     assert "Authorization" not in store._headers
     assert store._headers["apikey"] == "sb_secret_test"
 
@@ -150,7 +151,7 @@ def test_cli_prepares_private_review_and_checks_selection_and_digest(tmp_path, m
     inputs.write_text(json.dumps([LUKE_ID, DONGHU_ID]), encoding="utf-8")
     batch = tmp_path / "batch.json"
     review = tmp_path / "review.html"
-    guard = ["--confirm-host", STAGING, "--confirm-storage-rights"]
+    guard = ["--confirm-host", LOCAL_HOST, "--confirm-storage-rights"]
     assert text.main(["prepare", str(inputs), "--out", str(batch), *guard]) == 0
     assert "南方" not in capsys.readouterr().out
     assert text.main(["preview", str(batch), "--out", str(review)]) == 0
@@ -188,7 +189,7 @@ def test_cli_prepares_private_review_and_checks_selection_and_digest(tmp_path, m
 
 
 def test_lookup_uses_original_url_and_refuses_ambiguous_drafts(monkeypatch):
-    store = text.DraftStore("https://" + STAGING, "sb_secret_test")
+    store = text.DraftStore(LOCAL_URL, "sb_secret_test")
     query = urlencode({"select": "id,external_id,source_url,title", "source_url": 'eq."' + LUKE + '"',
                        "publication_status": "eq.draft", "limit": "2"})
 
