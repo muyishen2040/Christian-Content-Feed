@@ -198,7 +198,7 @@ export function UnfoldStoryReader({
             </aside>
           ) : summary ? (
             <aside className="wf-unfold-notice">
-              本頁提供經審核的摘要。請點擊「前往原始見證」閱讀完整見證。
+              本頁僅提供經審核的摘要。請點擊上方「前往原始見證」前往原出版網站閱讀完整見證。
             </aside>
           ) : null}
         </article>
