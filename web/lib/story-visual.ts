@@ -7,8 +7,13 @@ export function storySummary(story: Story): string | null {
   return story.summary === IMPORT_SUMMARY_PLACEHOLDER ? null : story.summary;
 }
 
-// An image may be displayed for real stories only when the catalog explicitly
-// supplies an HTTPS URL and confirms that display rights were reviewed.
+const illustrativeCovers = [
+  "coastal-dawn",
+  "forest-path",
+  "river-valley",
+  "window-light",
+] as const;
+
 export function storyVisual(
   story: Story,
   rank: number,
@@ -34,8 +39,14 @@ export function storyVisual(
         };
       }
     } catch {
-      // Invalid source metadata should be rendered with the safe text fallback.
+      // Invalid source metadata uses a bundled illustrative cover.
     }
   }
-  return { className: "story-cover--no-image", hasImage: false };
+  const index =
+    Number.parseInt(story.id.slice(-8), 16) % illustrativeCovers.length;
+  return {
+    className: "story-cover--illustration",
+    backgroundImage: `linear-gradient(180deg, rgb(13 23 23 / 12%) 0%, rgb(12 24 21 / 75%) 100%), url("/testimony-covers/${illustrativeCovers[index]}.webp")`,
+    hasImage: true,
+  };
 }

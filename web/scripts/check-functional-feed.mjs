@@ -86,6 +86,24 @@ try {
       json: { accepted: true, eventId: event.eventId },
     });
   });
+  await page.route(
+    (url) => url.pathname.startsWith("/api/stories/"),
+    (route) => {
+      const id = new URL(route.request().url()).pathname.split("/").at(-1);
+      const story = stories.find((item) => item.id === id);
+      if (!story) return route.fulfill({ status: 404 });
+
+      return route.fulfill({
+        json: {
+          story,
+          articleText:
+            story === stories[0]
+              ? "[H1] 測試章節\n\n核准顯示的第一段。\n\n[H2] 測試小節\n\n核准顯示的第二段。"
+              : null,
+        },
+      });
+    },
+  );
 
   await page.goto(baseUrl, { waitUntil: "domcontentloaded" });
   await page.getByTestId("feed-loading").waitFor();
@@ -104,7 +122,16 @@ try {
   );
   assert.equal(await page.getByTestId("load-more").count(), 0);
   assert.equal(await page.locator(".story-cover--authorized-image").count(), 1);
-  assert.equal(await page.locator(".story-cover--no-image").count(), 5);
+  const bundledCovers = await page
+    .locator(".story-cover--illustration")
+    .evaluateAll((covers) =>
+      covers.map((cover) => cover.style.backgroundImage),
+    );
+  assert.equal(bundledCovers.length, 5);
+  assert.ok(
+    bundledCovers.every((image) => image.includes("/testimony-covers/")),
+  );
+  assert.equal(new Set(bundledCovers).size, 4);
   assert.equal(await page.getByText("精選故事 · 從這裡開始探索").count(), 1);
 
   // Centered first card emits a single batch-attributed impression after 1s
@@ -129,7 +156,7 @@ try {
     "An already measured story must not emit duplicate impressions",
   );
 
-  // Unfold the centered first card and verify source attribution + no invented prose
+  // The first card has approved full text and keeps its publisher link.
   await page.locator('[data-fan-card-active="true"]').first().click();
   await page.getByTestId("unfold-reader").waitFor();
   const original = page.getByRole("link", {
@@ -140,15 +167,15 @@ try {
     "https://example.org/story/1",
   );
   assert.equal(await original.getAttribute("target"), "_blank");
-  assert.equal(
-    await page.getByText("本頁僅提供經審核的摘要。", { exact: false }).count(),
-    1,
-  );
-  assert.equal(
-    await page.locator(".wf-unfold-p").count(),
-    0,
-    "Real story source text must never be invented or rehosted",
-  );
+  const article = page
+    .getByTestId("unfold-reader")
+    .locator(".story-article-text");
+  await article.getByRole("heading", { name: "測試章節", level: 2 }).waitFor();
+  await article.getByRole("heading", { name: "測試小節", level: 3 }).waitFor();
+  assert.deepEqual(await article.locator("p").allTextContents(), [
+    "核准顯示的第一段。",
+    "核准顯示的第二段。",
+  ]);
   await page.keyboard.press("Escape");
   await page.getByTestId("unfold-reader").waitFor({ state: "detached" });
 
@@ -163,8 +190,11 @@ try {
   await page.locator('[data-fan-card-active="true"]').first().click();
   await page.getByTestId("unfold-reader").waitFor();
   await page.getByRole("heading", { name: "測試見證故事 6" }).waitFor();
+  await page
+    .getByText("完整見證請前往原始網站閱讀。", { exact: true })
+    .waitFor();
   assert.equal(
-    await page.getByText("本頁僅提供經審核的摘要。", { exact: false }).count(),
+    await page.getByTestId("unfold-reader").locator(".wf-unfold-lead").count(),
     0,
     "A source-only story must not be labeled as having a reviewed summary",
   );
@@ -174,9 +204,9 @@ try {
   );
 
   assert.equal(
-    await page.locator(".wf-unfold-p").count(),
+    await page.locator(".story-article-text").count(),
     0,
-    "Real story source text must never be invented or rehosted",
+    "A link-only story must not display full text",
   );
   assert.equal(
     await page
@@ -194,8 +224,13 @@ try {
     "閱讀故事：測試見證故事 6",
     "Closing the reader must preserve the active card position in the fan",
   );
+  await page.goto(`${baseUrl}/stories/${stories[0].id}`);
+  await page
+    .locator(".story-article-text")
+    .getByRole("heading", { name: "測試章節", level: 2 })
+    .waitFor();
   console.log(
-    "PASS: page loading, authorized thumbnails, source attribution, measured impressions, deduplicated pagination, unfold reader, and position preservation",
+    "PASS: pagination, impressions, covers, approved text, link-only fallback, standalone reader, and position preservation",
   );
   await page.close();
 

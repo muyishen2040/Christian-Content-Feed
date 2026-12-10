@@ -6,6 +6,8 @@ import { Bookmark, ExternalLink, ThumbsDown, ThumbsUp } from "lucide-react";
 import type { FeedEntry } from "@/lib/feed-pagination";
 import { storySummary, storyVisual } from "@/lib/story-visual";
 import { mockArticleParagraphs } from "@/data/mock-articles";
+import { PublishedArticle } from "./story-article-text";
+import { usePublishedStory } from "./use-published-story";
 
 type UnfoldStoryReaderProps = {
   entry: FeedEntry | null;
@@ -19,6 +21,13 @@ type UnfoldStoryReaderProps = {
   onSaveToggle: () => void;
   onExternalOpen: () => void;
 };
+
+function UnfoldPublishedArticle({ id }: { id: string }) {
+  const article = usePublishedStory(id);
+  return (
+    <PublishedArticle article={article} noticeClassName="wf-unfold-notice" />
+  );
+}
 
 export function UnfoldStoryReader({
   entry,
@@ -186,6 +195,9 @@ export function UnfoldStoryReader({
           {summary ? <p className="wf-unfold-lead">{summary}</p> : null}
           <div className="wf-unfold-rule" aria-hidden="true" />
 
+          {!story.isMock ? (
+            <UnfoldPublishedArticle key={story.id} id={story.id} />
+          ) : null}
           {paragraphs.map((paragraph, index) => (
             <p key={index} className="wf-unfold-p">
               {paragraph}
@@ -194,11 +206,7 @@ export function UnfoldStoryReader({
 
           {story.isMock ? (
             <aside className="wf-unfold-notice">
-              這篇是為展示閱讀介面而撰寫的虛構內容，非真實人物見證。正式版僅呈現已確認使用權的摘要，並提供原始來源連結。
-            </aside>
-          ) : summary ? (
-            <aside className="wf-unfold-notice">
-              本頁僅提供經審核的摘要。請點擊上方「前往原始見證」前往原出版網站閱讀完整見證。
+              這篇是為展示閱讀介面而撰寫的虛構內容，非真實人物見證。
             </aside>
           ) : null}
         </article>

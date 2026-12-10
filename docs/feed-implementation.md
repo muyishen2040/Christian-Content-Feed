@@ -45,11 +45,11 @@ Mock interactions are in memory only. Saved-after-refresh behavior requires the 
 
 The story schema requires `sourceName` and, for any non-fictional record, a `sourceUrl`. The card presents an explicit external publisher link (`target="_blank"`, `rel="noopener noreferrer"`). Fictional records display an honest unavailable-source label, not a broken or invented link.
 
-Real record cards may display a source-provided thumbnail **only if** `thumbnailUrl` is HTTPS and `thumbnailApproved === true`. Missing or unapproved images render a stable text-first gradient card. The existing atmospheric Pexels photos apply **only to clearly fictional mock stories**.
+Real story cards use a bundled illustrative cover chosen consistently by story ID. A reviewed publisher thumbnail takes precedence when `thumbnailUrl` is HTTPS and `thumbnailApproved === true`. The bundled covers are generic illustrations.
 
-On the detail page, real records currently show the approved editorial summary and a link to the publisher. Full-text reading is not implemented and needs a separate API and UI. Longer paragraphs in the repository are fictional and displayed only for mock stories.
+The card reader and standalone story page request the current approved processed article when opened. They render paragraphs and section headings as plain text and retain the publisher link. Stories without full-text display approval show the available summary and publisher link.
 
-These flags are not a legal approval process: a future content importer or administrator must record and verify the rights evidence that authorizes display. Access to a public web page alone does not grant redistribution rights.
+Record full-text display approval in `display_body_sha256` using the exact reviewed version's UTF-8 SHA-256. Set the value only for individually approved stories and clear it if approval is withdrawn. An edit makes the saved approval stop matching until the new version is reviewed.
 
 ## Impression and source-open events
 

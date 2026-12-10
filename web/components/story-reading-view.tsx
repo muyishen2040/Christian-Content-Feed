@@ -4,12 +4,18 @@ import Link from "next/link";
 import { useFeedSession } from "./feed-session-provider";
 import { mockStories } from "@/lib/mock-data";
 import { mockArticleParagraphs } from "@/data/mock-articles";
-import { storyVisual } from "@/lib/story-visual";
+import { storySummary, storyVisual } from "@/lib/story-visual";
+import { PublishedArticle } from "./story-article-text";
+import { usePublishedStory } from "./use-published-story";
 
 export function StoryReadingView({ storyId }: { storyId: string }) {
   const session = useFeedSession();
   const entry = session.lookup(storyId);
+  const article = usePublishedStory(
+    session.dataSource === "http" ? storyId : null,
+  );
   const story =
+    (article.status === "loaded" ? article.detail.story : undefined) ??
     entry?.story ??
     session.savedStories.find((item) => item.id === storyId) ??
     (session.dataSource === "mock"
@@ -23,10 +29,9 @@ export function StoryReadingView({ storyId }: { storyId: string }) {
           ← 返回故事
         </Link>
         <div className="sp-surface-card sp-empty-card" role="status">
-          <h1 className="sp-empty-title">無法載入這則故事</h1>
-          <p className="sp-lead-copy">
-            目前沒有這則故事的完整資料。請回到動態重新開啟。
-          </p>
+          <h1 className="sp-empty-title">
+            {article.status === "loading" ? "載入見證中…" : "無法載入這則故事"}
+          </h1>
           <Link className="sp-btn sp-btn--primary" href="/" scroll={false}>
             返回故事動態
           </Link>
@@ -39,6 +44,7 @@ export function StoryReadingView({ storyId }: { storyId: string }) {
     entry?.story.rank ??
     mockStories.findIndex((item) => item.id === storyId) + 1;
   const visual = storyVisual(story, Math.max(1, rank));
+  const summary = storySummary(story);
   const paragraphs = story.isMock
     ? (mockArticleParagraphs[story.id] ?? [])
     : [];
@@ -107,9 +113,10 @@ export function StoryReadingView({ storyId }: { storyId: string }) {
             )}
           </div>
 
-          <p className="sp-article-lead">{story.summary}</p>
+          {summary ? <p className="sp-article-lead">{summary}</p> : null}
           <div className="sp-rule" aria-hidden="true" />
 
+          <PublishedArticle article={article} noticeClassName="sp-notice-box" />
           {paragraphs.map((paragraph, index) => (
             <p key={index} className="article-paragraph sp-article-paragraph">
               {paragraph}
@@ -121,11 +128,7 @@ export function StoryReadingView({ storyId }: { storyId: string }) {
               這篇是為展示閱讀介面而撰寫的虛構內容，非真實人物見證。
               正式版僅呈現已確認使用權的內容，並提供原始來源。
             </aside>
-          ) : (
-            <aside className="sp-notice-box">
-              本頁僅提供經審核的摘要。請前往原始網站閱讀完整見證。
-            </aside>
-          )}
+          ) : null}
         </div>
       </article>
 
