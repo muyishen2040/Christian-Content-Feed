@@ -35,7 +35,6 @@ export function FeedExperience() {
     savedStories,
     savedLoading,
     savedError,
-    refreshSaved,
     safetyState,
     isMock,
     error,
@@ -514,18 +513,6 @@ export function FeedExperience() {
           <aside className="wf-floating-banner" role="status">
             如果你正經歷艱難時刻，除了閱讀故事，也可以尋求身邊可信任的人陪伴與支持。
           </aside>
-        ) : null}
-
-        {savedError ? (
-          <div
-            className="wf-floating-banner wf-floating-banner--error"
-            role="alert"
-          >
-            <span>{savedError}</span>
-            <button type="button" onClick={() => void refreshSaved()}>
-              重試
-            </button>
-          </div>
         ) : null}
 
         {entries[0]?.feedVariant === "baseline" ? (

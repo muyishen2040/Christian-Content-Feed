@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { storyVisual } from "../lib/story-visual.ts";
+import { storySummary, storyVisual } from "../lib/story-visual.ts";
 import { storySchema } from "../lib/contracts.ts";
 import { mockStories } from "../lib/mock-data.ts";
 
@@ -49,5 +49,16 @@ test("approved HTTPS thumbnail is allowed and non-mock source attribution is req
   assert.equal(
     storySchema.safeParse({ ...approved, sourceUrl: null }).success,
     false,
+  );
+});
+
+test("shows a source link without presenting the import placeholder as a reviewed summary", () => {
+  assert.equal(
+    storySummary({ summary: "來源連結見證，摘要待人工撰寫。" }),
+    null,
+  );
+  assert.equal(
+    storySummary({ summary: "Editorial summary" }),
+    "Editorial summary",
   );
 });

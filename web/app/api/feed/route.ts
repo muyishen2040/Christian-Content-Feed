@@ -1,10 +1,16 @@
 import { connection } from "next/server";
-import { handleEditorialFeed } from "@/lib/editorial-feed";
+import { databaseFeedSettings, feedError, handleGetFeed } from "@/lib/feed-api";
+import { createFeedDeps } from "@/lib/feed-server";
 import { handleMockFeedGet } from "@/lib/mock-feed-route";
 
 export async function GET(request: Request): Promise<Response> {
   await connection();
-  return process.env.ENABLE_DATABASE_FEED === "true"
-    ? handleEditorialFeed(request, process.env)
-    : handleMockFeedGet(request, process.env);
+  if (process.env.ENABLE_DATABASE_FEED !== "true") {
+    return handleMockFeedGet(request, process.env);
+  }
+
+  const settings = databaseFeedSettings(process.env);
+  if (!settings)
+    return feedError(503, "feed_unavailable", "Feed temporarily unavailable");
+  return handleGetFeed(request, createFeedDeps(settings, true), settings.key);
 }

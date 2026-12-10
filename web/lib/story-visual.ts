@@ -1,5 +1,12 @@
 import type { Story } from "./contracts.ts";
 
+// Metadata-only imports use this placeholder until a summary is reviewed.
+const IMPORT_SUMMARY_PLACEHOLDER = "來源連結見證，摘要待人工撰寫。";
+
+export function storySummary(story: Story): string | null {
+  return story.summary === IMPORT_SUMMARY_PLACEHOLDER ? null : story.summary;
+}
+
 // An image may be displayed for real stories only when the catalog explicitly
 // supplies an HTTPS URL and confirms that display rights were reviewed.
 export function storyVisual(
