@@ -63,6 +63,11 @@ BEGIN
  EXCEPTION WHEN insufficient_privilege THEN NULL;
  END;
  BEGIN
+   PERFORM processed_body FROM public.testimonies;
+   RAISE EXCEPTION 'anon unexpectedly read processed testimony body';
+ EXCEPTION WHEN insufficient_privilege THEN NULL;
+ END;
+ BEGIN
    PERFORM content_hash FROM public.testimonies;
    RAISE EXCEPTION 'anon unexpectedly read internal content hash';
  EXCEPTION WHEN insufficient_privilege THEN NULL;
@@ -85,6 +90,11 @@ BEGIN
  BEGIN
    PERFORM body FROM public.testimonies;
    RAISE EXCEPTION 'authenticated user unexpectedly read testimony body';
+ EXCEPTION WHEN insufficient_privilege THEN NULL;
+ END;
+ BEGIN
+   PERFORM processed_body FROM public.testimonies;
+   RAISE EXCEPTION 'authenticated user unexpectedly read processed testimony body';
  EXCEPTION WHEN insufficient_privilege THEN NULL;
  END;
  IF (SELECT count(*) FROM public.user_profiles) <> 1
@@ -119,14 +129,12 @@ BEGIN
  GET DIAGNOSTICS n = ROW_COUNT;
  IF n <> 0 THEN RAISE EXCEPTION 'user A deleted user B saved item'; END IF;
 
- UPDATE public.feed_events SET event_name = 'click'
- WHERE user_id = '00000000-0000-4000-8000-0000000000a1';
- GET DIAGNOSTICS n = ROW_COUNT;
- IF n <> 1 THEN RAISE EXCEPTION 'user A could not update own feed event'; END IF;
- UPDATE public.feed_events SET event_name = 'click'
- WHERE user_id = '00000000-0000-4000-8000-0000000000b2';
- GET DIAGNOSTICS n = ROW_COUNT;
- IF n <> 0 THEN RAISE EXCEPTION 'user A modified user B feed event'; END IF;
+ BEGIN
+   UPDATE public.feed_events SET event_name='click'
+   WHERE user_id='00000000-0000-4000-8000-0000000000a1';
+   RAISE EXCEPTION 'client unexpectedly changed a validated feed event';
+ EXCEPTION WHEN insufficient_privilege THEN NULL;
+ END;
 
  BEGIN
    PERFORM description_ciphertext FROM public.user_profiles;

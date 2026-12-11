@@ -7,7 +7,7 @@ Christian Content Feed helps visitors discover Traditional Chinese personal Chri
 The frontend uses the typed `ApiClient` contract. It currently supports two **explicit** data modes:
 
 - `NEXT_PUBLIC_FEED_API_MODE=mock` (default): the in-memory `MockApiClient` serves six **fictional** stories. Feedback and Saved work only during the current browser session and are lost on reload.
-- `NEXT_PUBLIC_FEED_API_MODE=http`: the frontend uses the typed feed, feedback, and Saved endpoints without substituting mock data on failure. These endpoints and anonymous identity are not implemented yet; use HTTP mode only when they are available.
+- `NEXT_PUBLIC_FEED_API_MODE=http`: the frontend uses the typed feed, feedback, and Saved endpoints without substituting mock data on failure. The [database-backed feed](api-contracts.md#database-backed-feed) serves approved stories and records validated events. Profile editing, feedback, and Saved still depend on their own HTTP endpoints.
 
 The two modes are selected at **build time**. In the browser integration workflow, the HTTP endpoints are **intercepted** with fictional test responses. That does not constitute a deployed production backend or publisher approval.
 
@@ -45,11 +45,11 @@ Mock interactions are in memory only. Saved-after-refresh behavior requires the 
 
 The story schema requires `sourceName` and, for any non-fictional record, a `sourceUrl`. The card presents an explicit external publisher link (`target="_blank"`, `rel="noopener noreferrer"`). Fictional records display an honest unavailable-source label, not a broken or invented link.
 
-Real record cards may display a source-provided thumbnail **only if** `thumbnailUrl` is HTTPS and `thumbnailApproved === true`. Missing or unapproved images render a stable text-first gradient card. The existing atmospheric Pexels photos apply **only to clearly fictional mock stories**.
+Real story cards rotate the bundled illustrative covers so adjacent cards use different ones, including where the deck wraps. A reviewed publisher thumbnail takes precedence when `thumbnailUrl` is HTTPS and `thumbnailApproved === true`.
 
-On the detail page, real records currently show the approved editorial summary and a link to the publisher. Full-text reading is not implemented and needs a separate API and UI. Longer paragraphs in the repository are fictional and displayed only for mock stories.
+The card shows the approved editorial summary in `testimonies.excerpt`. Holding a card shows the beginning of the approved processed article, clipped to fit the card. The hold preview and reader can reuse the centered story's recent prefetched article. The reader and standalone page render paragraphs and headings and retain the publisher link.
 
-These flags are not a legal approval process: a future content importer or administrator must record and verify the rights evidence that authorizes display. Access to a public web page alone does not grant redistribution rights.
+Record full-text display approval in `display_body_sha256` using the exact reviewed version's UTF-8 SHA-256. Set the value only for individually approved stories and clear it if approval is withdrawn. An edit makes the saved approval stop matching until the new version is reviewed.
 
 ## Impression and source-open events
 

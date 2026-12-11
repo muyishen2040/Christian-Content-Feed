@@ -69,11 +69,11 @@ class EmbeddingResponse(BaseModel):
 class BGEEncoder:
     """Run the pinned full-precision ONNX export with the original tokenizer."""
 
-    def __init__(self):
+    def __init__(self, assets: Path | None = None):
         import onnxruntime as ort
         from tokenizers import Tokenizer
 
-        assets = Path(__file__).resolve().parent / "model_assets"
+        assets = assets if assets is not None else Path(__file__).resolve().parent / "model_assets"
         self.tokenizer = Tokenizer.from_file(str(assets / "tokenizer.json"))
         self.tokenizer.enable_truncation(max_length=512)
         options = ort.SessionOptions()

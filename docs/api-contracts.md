@@ -2,9 +2,8 @@
 
 These versioned contracts are intentionally **ahead of backend persistence** so frontend and backend can work in parallel. Types live in `web/lib/contracts.ts`. The `ApiClient` interface is implemented by an in-memory `MockApiClient` and an HTTP adapter.
 
-Only **GET /api/feed** has a flag-gated Next.js development route. `/api/session`, `/api/consent` (MUY-26) and
-`/api/profile` (MUY-27) are implemented. All other routes below are contract specifications and require backend
-implementations before use.
+The table covers implemented endpoints and endpoints awaiting backend work. The feed supports an opt-in Supabase ranking engine and a separate local mock mode.
+The session and consent endpoints (MUY-26) and the profile endpoints (MUY-27) have server implementations.
 
 ## Privacy / anonymous identity
 
@@ -30,8 +29,8 @@ implementations before use.
 | `/api/profile` | GET | none | `ProfileResponse` | No session or nothing retained: `profile:null`, `feedMode:"default"`. Returns the description only if the visitor opted in to keeping it; 503 `retention_unavailable` if it cannot be decrypted |
 | `/api/profile` | PUT | `ProfileInput` (max 16 KB) | `ProfileResponse` | 400 invalid (never echoes input); 401 if preferences are consented but there is no session; 403 cross-site; 503 `retention_unavailable` (missing key, nothing is written) or `profile_unavailable` |
 | `/api/profile` | DELETE | none | `{ "ok": true }` | Idempotent; 401 without a session; 403 cross-site. Removes the visitor's profile row, including preferences and retained ciphertext |
-| `/api/feed?limit=2&cursor=...` | GET | opaque `cursor`, limit 1–20 | `FeedResponse` | 400 invalid; stable ranked pagination and editorial fallback |
-| `/api/feed/events` | POST | `FeedEventRequest` | `FeedEventResponse` | 400 invalid/batch mismatch, 401 no session, 409 conflicting retry |
+| `/api/feed?limit=2&cursor=...` | GET | opaque `cursor`, limit 1–20 | `FeedResponse` | 400 invalid pagination or cursor, 503 feed unavailable |
+| `/api/feed/events` | POST | `FeedEventRequest` | `FeedEventResponse` | 400 invalid or batch mismatch, 401 no session, 403 cross-site, 409 conflicting retry, 503 unavailable |
 | `/api/feedback` | POST | `FeedbackRequest` | `FeedbackResponse` | 400 invalid, 401, 404 missing story, 409 request-id conflict or stale undo |
 | `/api/saved?limit=2&cursor=...` | GET | pagination | `SavedResponse` | 401; only the current visitor's saved items |
 | `/api/profile/reset` | POST | none | `{ "ok": true }` | 401; clears owned profile preferences, feedback and saved items |
@@ -74,9 +73,21 @@ All successful responses are JSON. `ApiError` from the HTTP adapter exposes `sta
 - Account-free does not mean unauthenticated deletion. Use the visitor's signed-in anonymous session, verify ownership server-side, then invoke the Supabase **Admin Auth API server-side** to delete their `auth.users` row and cascade protected owned data as appropriate. The browser must never receive the service-role key. Include browser-local cleanup, retries and RLS tests.
 - Restrict public access to full testimony bodies through a reviewed published-content projection; prevent user text from appearing in failed database-constraint logs; avoid cascade-deleting user feedback on unpublication; and add rights/audit fields as ingestion requirements solidify.
 
+## Database-backed feed
+
+Set `ENABLE_DATABASE_FEED=true` and `NEXT_PUBLIC_FEED_API_MODE=http` for [local staging](staging-database.md) or [Production](deployment.md#repurpose-the-hosted-project-for-production). Configure that environment's Supabase URL, publishable key, server key, and random 32-byte base64 `FEED_CURSOR_SECRET`. Vercel Production accepts the exact host identified by `SUPABASE_PRODUCTION_PROJECT_REF`. Vercel Preview uses the mock feed.
+
+The engine uses [the approved catalog and ranking snapshot](recommendations.md). The feed excludes explicitly marked staging fixtures. Responses contain approved metadata and source attribution.
+
+`GET /api/stories/:id` returns `{ story, articleText }` for an eligible published record. The response is uncached. The server returns the processed text when its saved display approval matches the current version. Otherwise `articleText` is null. Missing or ineligible stories return 404, and database outages return 503. Raw article text stays private.
+
+Browsing the editorial feed creates no Auth user. A guest's cursor is bound to a temporary HttpOnly cookie. A signed-in visitor's cursor is bound to their verified identity. Snapshots expire after one hour, preserve ranking across pages, and recheck publication and exclusions before each page. A personalized cursor expires immediately when the visitor no longer has a compatible consented preference. Invalid cursors return 400, and database or configuration outages return 503.
+
+Page responses carry a batch ID. The server records the served IDs and their ranks for signed-in viewers. An event is counted only after the client reports it and the server validates its batch, viewer, rank, variant, and request ID. Identical retries return the same response. A conflicting reuse returns 409. The server stores the recommendation version from the served snapshot.
+
 ## Mock route opt-in and adapter usage
 
-`GET /api/feed` serves **fictional** records only when:
+With the database feed flag disabled, `GET /api/feed` serves **fictional** records only when:
 
 - `ENABLE_MOCK_FEED=true`, **and**
 - process is local development, or the deployment has `VERCEL_ENV=preview`, **and**

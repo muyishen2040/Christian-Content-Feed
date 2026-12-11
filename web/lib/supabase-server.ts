@@ -10,9 +10,10 @@ import {
   type ConsentState,
 } from "./consent.ts";
 import type { SessionDeps } from "./session-api.ts";
+import { databaseOrigin, databaseServerKey } from "./supabase-config.ts";
 
 function publicConfig(): { url: string; key: string } {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const url = databaseOrigin(process.env);
   const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
   if (!url || !key) throw new Error("Supabase is not configured");
   return { url, key };
@@ -43,7 +44,7 @@ async function visitorClient(): Promise<SupabaseClient> {
  * session. The key never reaches the browser and is never logged. */
 export function adminClient(): SupabaseClient {
   const { url } = publicConfig();
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  const key = databaseServerKey(process.env);
   if (!key) throw new Error("Supabase service role is not configured");
   return createClient(url, key, { auth: { persistSession: false } });
 }

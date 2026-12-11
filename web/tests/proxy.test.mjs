@@ -3,7 +3,7 @@ import test from "node:test";
 import { NextRequest } from "next/server.js";
 import { refreshSession } from "../proxy.ts";
 
-process.env.NEXT_PUBLIC_SUPABASE_URL = "https://example.invalid";
+process.env.NEXT_PUBLIC_SUPABASE_URL = "http://127.0.0.1:54321";
 process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = "sb_publishable_test";
 
 function request(cookie = "sb-test-auth-token=abc") {
@@ -97,4 +97,29 @@ test("a visitor without Supabase cookies costs no Auth call", async () => {
   });
   assert.equal(res.status, 200);
   assert.equal(called, false);
+});
+
+test("Preview never refreshes a session against the configured production project", async () => {
+  const previous = {
+    VERCEL_ENV: process.env.VERCEL_ENV,
+    SUPABASE_PRODUCTION_PROJECT_REF:
+      process.env.SUPABASE_PRODUCTION_PROJECT_REF,
+    NEXT_PUBLIC_SUPABASE_URL: process.env.NEXT_PUBLIC_SUPABASE_URL,
+  };
+  process.env.VERCEL_ENV = "preview";
+  process.env.SUPABASE_PRODUCTION_PROJECT_REF = "abcdefghijklmnopqrst";
+  process.env.NEXT_PUBLIC_SUPABASE_URL =
+    "https://abcdefghijklmnopqrst.supabase.co";
+
+  try {
+    const response = await refreshSession(request(), () => {
+      assert.fail("Preview created an Auth client");
+    });
+    assert.equal(response.status, 200);
+  } finally {
+    for (const [name, value] of Object.entries(previous)) {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
+  }
 });

@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { Metadata } from "next";
+import { StyledPageShell } from "@/components/styled-page-shell";
 import { OnboardingForm } from "@/components/onboarding-form";
 
 export const metadata: Metadata = {
@@ -9,24 +10,13 @@ export const metadata: Metadata = {
 
 export default function PersonalizePage() {
   return (
-    <div className="app-shell">
-      <header className="feed-header">
-        <Link
-          className="feed-wordmark"
-          href="/"
-          aria-label="見證故事，回到動態"
-        >
-          <span className="wordmark-line" aria-hidden="true" />
-          見證故事
-        </Link>
-        <span className="feed-header-status">個人化探索</span>
-      </header>
-      <main className="onboarding-layout">
-        <Link href="/" className="article-back">
+    <StyledPageShell activePage="personalize" statusLabel="個人化探索">
+      <main className="sp-main sp-main--form">
+        <Link href="/" className="sp-back-link">
           ← 返回故事
         </Link>
         <OnboardingForm />
       </main>
-    </div>
+    </StyledPageShell>
   );
 }

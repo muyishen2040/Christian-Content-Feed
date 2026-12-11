@@ -54,6 +54,8 @@ python -m pytest ml-service/tests
 
 Contract tests use a fake encoder. Reference-model tests run when model assets are present.
 
+Use the [offline testimony embedding workflow](offline-testimony-embeddings.md) for batch generation with the same model.
+
 ## Deploy and protect
 
 `ml-service/vercel.json` configures a separate FastAPI project and downloads verified

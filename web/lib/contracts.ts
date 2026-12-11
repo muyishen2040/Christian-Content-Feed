@@ -49,6 +49,10 @@ export const genderSchema = z.enum([
   "prefer_not_to_say",
 ]);
 
+export const publishedStorySchema = z
+  .object({ story: storySchema, articleText: z.string().nullable() })
+  .strict();
+
 export const profileInputSchema = z
   .object({
     description: z.string().trim().max(2000).nullable(),
@@ -172,6 +176,7 @@ export const safetyResponseSchema = z
   .strict();
 
 export type Story = z.infer<typeof storySchema>;
+export type PublishedStory = z.infer<typeof publishedStorySchema>;
 export type ProfileInput = z.infer<typeof profileInputSchema>;
 export type ProfileResponse = z.infer<typeof profileResponseSchema>;
 export type FeedResponse = z.infer<typeof feedResponseSchema>;

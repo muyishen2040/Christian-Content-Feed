@@ -1,6 +1,6 @@
 # Supabase schema and security
 
-## Local / staging migration workflow
+## Local staging migration workflow
 
 1. Install the Supabase CLI and Docker (or the supported local stack).
 2. From the repository root run `supabase start`, then `supabase db reset` **on local only**.
@@ -8,8 +8,8 @@
    `psql -X -v ON_ERROR_STOP=1 "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -f supabase/tests/rls.sql`.
    Tests wrap all synthetic fixtures in a transaction and roll back at the end.
 4. Rerun `supabase db reset` to verify a clean migration history. Only replay individual migration SQL in a disposable DB: rerunning the initial migration alone restores broader grants until later migrations are reapplied in order.
-5. Hosted staging setup, checks and recovery are in [docs/staging-database.md](../docs/staging-database.md).
-6. Use a *separate staging Supabase project* for real staging migration checks. Never run `db reset --linked` or copy staging credentials into previews pointing to real pilot users.
+5. Use the [local staging runbook](../docs/staging-database.md) for integration checks and the synthetic feed seed.
+6. Use the [production cutover guide](../docs/deployment.md) for hosted migration and recovery steps. Keep resets and synthetic seeds local.
 
 ## Schema
 
@@ -18,13 +18,14 @@
 | `sources` | service-role only; contains private crawler notes and rights evidence |
 | `testimonies` | approved public metadata only; full bodies remain private |
 | `published_testimonies` | approved metadata for public and service-side feed reads |
-| `testimony_embeddings` | service-role only, versioned by model/version/dimension |
+| `testimony_embeddings` | Service-role only. Stores model/export versions and the approved input hash. |
+| `current_testimony_embeddings` | Service-role view for ranking. Includes current vectors for approved published testimonies. |
 | `user_profiles` | own metadata read/delete; profile writes are server-only |
 | `feedback` | own event records only; `(user_id,request_id)` is idempotent |
 | `saved_testimonies` | own saved set only; updates require a transactional backend |
 | `feed_events` | own impressions/events only |
 
-`testimonies.body` is a nullable, private text column that can hold original article text. There is no separate database column for processed text yet. A future `processed_body` column could hold the cleaned version without overwriting the original; this needs a schema and pipeline change. Full-text access through the app also needs a separate API.
+`testimonies.body` holds private original article text. `processed_body` holds the prepared version separately. The reader can serve the processed version for eligible published stories with a matching `display_body_sha256` approval. Direct public table access remains limited to approved metadata.
 
 Supabase Auth anonymous sessions have a **signed-in `authenticated` JWT role** with `auth.uid()`. A bare Supabase `anon` project key has no owner ID and cannot read private profiles, feedback, Saved, or events. Never expose the service-role key to frontend or previews.
 
@@ -66,4 +67,4 @@ migration. The integration SQL tests isolation between synthetic users and acces
 unpublished content. Keep source rights and user descriptions out of public fixtures and logs.
 
 Validate a clean `supabase db reset`, live anonymous JWT access, and query plans against
-a configured local or staging instance before relying on the schema.
+a disposable local Supabase instance before relying on the schema.

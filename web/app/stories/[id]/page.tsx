@@ -1,6 +1,6 @@
-import Link from "next/link";
 import type { Metadata } from "next";
 import { mockStories } from "@/lib/mock-data";
+import { StyledPageShell } from "@/components/styled-page-shell";
 import { StoryReadingView } from "@/components/story-reading-view";
 
 type PageProps = { params: Promise<{ id: string }> };
@@ -22,20 +22,8 @@ export async function generateMetadata({
 export default async function StoryDetailPage({ params }: PageProps) {
   const { id } = await params;
   return (
-    <div className="app-shell">
-      <header className="feed-header">
-        <Link
-          className="feed-wordmark"
-          href="/"
-          scroll={false}
-          aria-label="見證故事，回到動態"
-        >
-          <span className="wordmark-line" aria-hidden="true" />
-          見證故事
-        </Link>
-        <span className="feed-header-status">故事探索</span>
-      </header>
+    <StyledPageShell activePage="story" statusLabel="見證閱讀">
       <StoryReadingView storyId={id} />
-    </div>
+    </StyledPageShell>
   );
 }

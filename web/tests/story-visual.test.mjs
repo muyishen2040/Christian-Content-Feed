@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { storyVisual } from "../lib/story-visual.ts";
+import {
+  fanIllustrationSlot,
+  storySummary,
+  storyVisual,
+} from "../lib/story-visual.ts";
 import { storySchema } from "../lib/contracts.ts";
 import { mockStories } from "../lib/mock-data.ts";
 
@@ -15,7 +19,20 @@ test("fictional fixtures use distinct, clearly illustrative demo backgrounds", (
   assert.equal(storyVisual(mockStories[1], 2).className, "story-cover--1");
 });
 
-test("unapproved or missing thumbnails always use a text-first fallback", () => {
+test("adjacent deck cards use different illustration slots even when wrapping", () => {
+  for (let count = 2; count <= 20; count++) {
+    const slots = Array.from({ length: count }, (_, index) =>
+      fanIllustrationSlot(index, count),
+    );
+    slots.forEach((slot, index) =>
+      assert.notEqual(slot, slots[(index + 1) % count]),
+    );
+  }
+});
+
+test("unapproved or missing thumbnails use a stable bundled cover", () => {
+  const visual = storyVisual(real, 1);
+  assert.match(visual.backgroundImage, /\/testimony-covers\/[^/]+\.webp/);
   for (const story of [
     real,
     { ...real, thumbnailUrl: "https://images.example/cover.png" },
@@ -30,9 +47,13 @@ test("unapproved or missing thumbnails always use a text-first fallback", () => 
       thumbnailApproved: true,
     },
   ]) {
-    assert.equal(storyVisual(story, 1).hasImage, false);
-    assert.equal(storyVisual(story, 1).className, "story-cover--no-image");
+    assert.deepEqual(storyVisual(story, 3), visual);
   }
+  const other = { ...real, id: "00000000-0000-4000-8000-000000000002" };
+  assert.notEqual(
+    storyVisual(other, 1).backgroundImage,
+    visual.backgroundImage,
+  );
 });
 
 test("approved HTTPS thumbnail is allowed and non-mock source attribution is required", () => {
@@ -49,5 +70,16 @@ test("approved HTTPS thumbnail is allowed and non-mock source attribution is req
   assert.equal(
     storySchema.safeParse({ ...approved, sourceUrl: null }).success,
     false,
+  );
+});
+
+test("shows a source link without presenting the import placeholder as a reviewed summary", () => {
+  assert.equal(
+    storySummary({ summary: "來源連結見證，摘要待人工撰寫。" }),
+    null,
+  );
+  assert.equal(
+    storySummary({ summary: "Editorial summary" }),
+    "Editorial summary",
   );
 });

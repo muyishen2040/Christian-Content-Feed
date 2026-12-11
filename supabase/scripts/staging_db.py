@@ -106,6 +106,8 @@ def check_target(project: dict, ref: str, confirm_name: str | None, *, require_c
     """Return the project name, or raise. Used before every command; `require_confirm` for writes."""
     if not _REF.match(ref):
         raise StagingError("project ref must be 20 lowercase letters")
+    if ref == "ejvymlkjxcupnkxtzdtv":
+        raise StagingError("the former staging project is reserved for production")
     blocked = {r.strip() for r in os.environ.get("PRODUCTION_PROJECT_REFS", "").split(",") if r.strip()}
     if ref in blocked:
         raise StagingError("this ref is listed in PRODUCTION_PROJECT_REFS; refusing")
