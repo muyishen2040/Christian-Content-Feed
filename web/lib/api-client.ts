@@ -47,6 +47,9 @@ export function createHttpApiClient(fetcher: typeof fetch = fetch): ApiClient {
       return profileResponseSchema.parse(await request("/api/profile"));
     },
     async saveProfile(input: ProfileInput) {
+      if (input.consentStorePreferences) {
+        await request("/api/session", { method: "POST" });
+      }
       return profileResponseSchema.parse(
         await request("/api/profile", {
           method: "PUT",

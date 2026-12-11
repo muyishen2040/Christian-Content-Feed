@@ -10,7 +10,10 @@ export async function GET(): Promise<Response> {
 }
 
 export async function PUT(request: Request): Promise<Response> {
-  return handlePutProfile(request, createProfileDeps());
+  const writesEnabled =
+    process.env.VERCEL_ENV !== "production" ||
+    process.env.ENABLE_PROFILE_WRITES === "true";
+  return handlePutProfile(request, createProfileDeps(), writesEnabled);
 }
 
 export async function DELETE(request: Request): Promise<Response> {

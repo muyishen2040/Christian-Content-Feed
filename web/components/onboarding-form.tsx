@@ -43,8 +43,9 @@ export function OnboardingForm() {
     event.preventDefault();
     if (busy) return;
     setError(null);
+    const useDescription = dataSource === "mock" || storePreferences;
     const result = profileInputSchema.safeParse({
-      description: description.trim() || null,
+      description: useDescription ? description.trim() || null : null,
       topics: [],
       ...(age ? { ageRange: age } : {}),
       ...(gender ? { gender } : {}),
@@ -185,7 +186,7 @@ export function OnboardingForm() {
           <span>
             <strong>記住我的匿名偏好</strong>
             <small>
-              選填。允許下次使用時沿用偏好資訊；即使勾選，也不會儲存這段原始文字。
+              勾選後，正式服務會依據這次分享推薦見證，並記住你的匿名偏好。未勾選時，會顯示精選故事。
             </small>
           </span>
         </label>

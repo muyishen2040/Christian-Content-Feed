@@ -34,15 +34,27 @@ export function createProfileDeps(): ProfileDeps {
             : null,
       };
     },
-    async writeProfile(userId, patch) {
-      const { error } = await adminClient()
+    writeConsent: (userId, consent) => session.writeConsent(userId, consent),
+    async reserveProfileWrite(userId) {
+      const { data, error } = await adminClient().rpc("reserve_profile_write", {
+        p_user_id: userId,
+      });
+      if (error || typeof data !== "string") {
+        throw new Error("Could not reserve profile write");
+      }
+      return data;
+    },
+    async completeProfileWrite(userId, token, patch) {
+      const { data, error } = await adminClient()
         .from("user_profiles")
-        .upsert(
-          { user_id: userId, ...patch, updated_at: new Date().toISOString() },
-          { onConflict: "user_id" },
-        );
+        .update({ ...patch, updated_at: new Date().toISOString() })
+        .eq("user_id", userId)
+        .eq("profile_write_token", token)
+        .select("user_id")
+        .maybeSingle();
       // Do not include the error: it can echo submitted values.
       if (error) throw new Error("Profile write failed");
+      return data !== null;
     },
     async deleteProfile(userId) {
       const { error } = await adminClient()

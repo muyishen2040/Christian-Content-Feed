@@ -336,6 +336,9 @@ test("HTTP adapter uses typed route contracts and reports typed errors", async (
         }),
       );
     }
+    if (path === "/api/session" && options.method === "POST") {
+      return Response.json({ hasSession: true });
+    }
     if (path === "/api/profile" && options.method === "PUT") {
       return Response.json(await mock.saveProfile(JSON.parse(options.body)));
     }
@@ -352,6 +355,14 @@ test("HTTP adapter uses typed route contracts and reports typed errors", async (
   const api = createHttpApiClient(fetcher);
   assert.equal((await api.getProfile()).profile, null);
   assert.equal((await api.saveProfile(profile())).safetyState, "normal");
+  assert.deepEqual(
+    calls.map(({ url, options }) => [url, options.method]),
+    [
+      ["/api/profile", undefined],
+      ["/api/session", "POST"],
+      ["/api/profile", "PUT"],
+    ],
+  );
   const feed = await api.getFeed({ limit: 2 });
   assert.equal(feed.items.length, 2);
   assert.equal(calls.at(-1).url, "/api/feed?limit=2");
@@ -370,6 +381,19 @@ test("HTTP adapter uses typed route contracts and reports typed errors", async (
     () => api.getSaved(),
     (error) => error instanceof ApiError && error.status === 404,
   );
+});
+
+test("a failed anonymous sign-in stops the profile submission", async () => {
+  const paths = [];
+  const api = createHttpApiClient(async (path) => {
+    paths.push(path);
+    return Response.json({}, { status: 503 });
+  });
+  await assert.rejects(
+    () => api.saveProfile(profile({ description: "Fictional input" })),
+    (error) => error instanceof ApiError && error.status === 503,
+  );
+  assert.deepEqual(paths, ["/api/session"]);
 });
 
 test("HTTP errors cancel unread response bodies", async () => {

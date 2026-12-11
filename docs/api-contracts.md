@@ -27,7 +27,7 @@ The session and consent endpoints (MUY-26) and the profile endpoints (MUY-27) ha
 | `/api/consent` | GET | none | `{ "consent": { consentStorePreferences, consentKeepText } }` | 401 without a session; own flags only |
 | `/api/consent` | PUT | `{ consentStorePreferences, consentKeepText }` | `{ "consent": ... }` | 400 invalid (keep-text needs preference consent, unknown keys); 401; 403 cross-site; withdrawing clears what the consent covered |
 | `/api/profile` | GET | none | `ProfileResponse` | No session or nothing retained: `profile:null`, `feedMode:"default"`. Returns the description only if the visitor opted in to keeping it; 503 `retention_unavailable` if it cannot be decrypted |
-| `/api/profile` | PUT | `ProfileInput` (max 16 KB) | `ProfileResponse` | 400 invalid (never echoes input); 401 if preferences are consented but there is no session; 403 cross-site; 503 `retention_unavailable` (missing key, nothing is written) or `profile_unavailable` |
+| `/api/profile` | PUT | `ProfileInput` (max 16 KB) | `ProfileResponse` | 400 invalid, 401 session required for opt-in, 403 cross-site, 409 profile changed during the save, 503 `retention_unavailable` or `profile_unavailable` |
 | `/api/profile` | DELETE | none | `{ "ok": true }` | Idempotent; 401 without a session; 403 cross-site. Removes the visitor's profile row, including preferences and retained ciphertext |
 | `/api/feed?limit=2&cursor=...` | GET | opaque `cursor`, limit 1–20 | `FeedResponse` | 400 invalid pagination or cursor, 503 feed unavailable |
 | `/api/feed/events` | POST | `FeedEventRequest` | `FeedEventResponse` | 400 invalid or batch mismatch, 401 no session, 403 cross-site, 409 conflicting retry, 503 unavailable |

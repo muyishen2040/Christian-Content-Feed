@@ -47,6 +47,13 @@ written to user tables.
 `GET`, `PUT` and `DELETE /api/profile` (`web/lib/profile-api.ts`; real wiring in `web/lib/profile-server.ts`). `PUT` is a
 full replacement of `ProfileInput`, so an edit is the same call.
 
+- First-time visitors who opt in create an anonymous session before sending their profile. The website shows
+  the curated feed when a visitor leaves the preference consent box unchecked.
+- A consent change, profile deletion, or newer save invalidates a pending embedding write. If the profile
+  changes while inference runs, the earlier save receives `409 profile_changed`.
+- Apply the profile write migration before enabling `ENABLE_PROFILE_WRITES=true` in Vercel Production.
+  Enable it after the real-caller checks in [MUY-45](https://linear.app/muyishen4020/issue/MUY-45).
+
 - **Empty is valid.** A null or blank description, no topics, or no consent is a `200` with `feedMode:"default"`,
   never a validation error. Invalid input (over 2000 characters, over 12 topics, unknown keys, bad enums, body over
   16 KB, keep-text without preference consent) is `400` with a generic message that does not quote the input.

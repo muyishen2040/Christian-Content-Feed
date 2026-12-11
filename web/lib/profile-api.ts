@@ -34,8 +34,14 @@ export interface ProfileDeps {
   /** The verified current visitor (checked with the Auth server), or null. Throws on a temporary failure. */
   getUser(): Promise<{ id: string } | null>;
   readProfile(userId: string): Promise<ProfileRow | null>;
-  /** Upserts the given columns for the user. */
-  writeProfile(userId: string, patch: Record<string, unknown>): Promise<void>;
+  writeConsent(userId: string, consent: ConsentState): Promise<void>;
+  reserveProfileWrite(userId: string): Promise<string>;
+  /** Updates an existing profile while the reservation is current. */
+  completeProfileWrite(
+    userId: string,
+    token: string,
+    patch: Record<string, unknown>,
+  ): Promise<boolean>;
   deleteProfile(userId: string): Promise<void>;
   /** Encrypts for this user. Returns null unless keeping text is consented. Throws if the key is missing. */
   encrypt(
@@ -151,8 +157,10 @@ export async function handleGetProfile(deps: ProfileDeps): Promise<Response> {
 export async function handlePutProfile(
   request: Request,
   deps: ProfileDeps,
+  writesEnabled = true,
 ): Promise<Response> {
   if (!isTrustedMutation(request)) return forbidden();
+  if (!writesEnabled) return unavailable();
   try {
     const text = await request.text();
     if (new TextEncoder().encode(text).length > MAX_BODY_BYTES) {
@@ -177,7 +185,7 @@ export async function handlePutProfile(
     const user = await deps.getUser();
     if (!consentStorePreferences) {
       // Nothing may be kept. A visitor who has a session also withdraws what the old consent covered.
-      if (user) await deps.writeProfile(user.id, consentRowPatch(consent));
+      if (user) await deps.writeConsent(user.id, consent);
       return json(DEFAULT_RESPONSE);
     }
     if (!user) return unauthorized();
@@ -190,14 +198,19 @@ export async function handlePutProfile(
       return error(503, "retention_unavailable", "Try again later");
     }
 
+    const token = await deps.reserveProfileWrite(user.id);
     // On failure the embedding is null: the visitor gets the default feed and may resubmit later. The
     // text is not queued or stored for retry.
     const embedding = description ? await deps.embed(description) : null;
 
-    await deps.writeProfile(
+    const written = await deps.completeProfileWrite(
       user.id,
+      token,
       profileRowPatch(consent, topics, embedding, ciphertext),
     );
+    if (!written) {
+      return error(409, "profile_changed", "Profile changed. Try again.");
+    }
     const result: ProfileResponse = {
       profile: {
         description: consentKeepText ? description : null,

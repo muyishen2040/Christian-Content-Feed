@@ -8,6 +8,7 @@ import {
   profileRowPatch,
 } from "../lib/profile-api.ts";
 import { profileResponseSchema } from "../lib/contracts.ts";
+import { consentRowPatch } from "../lib/consent.ts";
 
 const ORIGIN = "https://app.example.test";
 const A = "00000000-0000-4000-8000-0000000000a1";
@@ -50,6 +51,8 @@ const fakeDecrypt = (id, value) => {
 };
 
 function deps(over = {}) {
+  let nextToken = 0;
+  const pending = new Map();
   const calls = {
     writes: [],
     embeds: [],
@@ -63,8 +66,25 @@ function deps(over = {}) {
       calls.reads.push(id);
       return null;
     },
-    writeProfile: async (id, patch) => void calls.writes.push([id, patch]),
-    deleteProfile: async (id) => void calls.deletes.push(id),
+    writeConsent: async (id, consent) => {
+      pending.delete(id);
+      calls.writes.push([id, consentRowPatch(consent)]);
+    },
+    reserveProfileWrite: async (id) => {
+      const token = String(++nextToken);
+      pending.set(id, token);
+      return token;
+    },
+    completeProfileWrite: async (id, token, patch) => {
+      if (pending.get(id) !== token) return false;
+      pending.delete(id);
+      calls.writes.push([id, patch]);
+      return true;
+    },
+    deleteProfile: async (id) => {
+      pending.delete(id);
+      calls.deletes.push(id);
+    },
     encrypt: fakeEncrypt,
     decrypt: (id, v) => {
       calls.decrypts.push(id);
@@ -229,6 +249,34 @@ test("an edit replaces the old vector and text; a null description clears them",
   assert.equal(calls.embeds.length, 0);
 });
 
+for (const operation of ["withdrawal", "deletion"]) {
+  test(`a pending embedding cannot restore a profile after ${operation}`, async () => {
+    const started = Promise.withResolvers();
+    const embedding = Promise.withResolvers();
+    const { d, calls } = deps({
+      embed: () => {
+        started.resolve();
+        return embedding.promise;
+      },
+    });
+    const save = put({ ...BASE, consentKeepText: true }, d);
+    await started.promise;
+    const cleared =
+      operation === "withdrawal"
+        ? await put({ ...BASE, consentStorePreferences: false }, d)
+        : await handleDeleteProfile(req("DELETE"), d);
+    assert.equal(cleared.status, 200);
+    embedding.resolve(EMBEDDING);
+    const result = await save;
+    assert.equal(result.status, 409);
+    assert.equal((await result.json()).error.code, "profile_changed");
+    assert.equal(calls.writes.length, operation === "withdrawal" ? 1 : 0);
+    assert.ok(
+      calls.writes.every(([, patch]) => patch.description_ciphertext === null),
+    );
+  });
+}
+
 test("age range and gender are accepted but never stored or used for scoring", async () => {
   const { d, calls } = deps();
   const res = await put({ ...BASE, ageRange: "25-34", gender: "woman" }, d);
@@ -302,7 +350,8 @@ test("database and Auth failures return 503 with no text and nothing logged", as
     throw new Error(`insert failed: ${TEXT}`);
   };
   for (const over of [
-    { writeProfile: boom },
+    { reserveProfileWrite: boom },
+    { completeProfileWrite: boom },
     { getUser: boom },
     { embed: boom },
   ]) {
@@ -315,6 +364,16 @@ test("database and Auth failures return 503 with no text and nothing logged", as
     assert.equal((await res.text()).includes(TEXT), false);
     assert.equal(logs, "", "handlers do not log");
   }
+});
+
+test("disabled profile writes leave the request body unread", async () => {
+  const { d, calls } = deps({
+    getUser: () => assert.fail("unexpected authentication"),
+  });
+  const request = req("PUT", BASE);
+  assert.equal((await handlePutProfile(request, d, false)).status, 503);
+  assert.equal(request.bodyUsed, false);
+  assert.equal(calls.writes.length + calls.embeds.length, 0);
 });
 
 test("a temporary Auth error is not treated as 'no session'", async () => {
