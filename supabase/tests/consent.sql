@@ -89,6 +89,50 @@ BEGIN
    PERFORM description_ciphertext FROM public.user_profiles;
    RAISE EXCEPTION 'visitor read the ciphertext';
  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ BEGIN
+   PERFORM public.reserve_profile_write('00000000-0000-4000-8000-0000000000d4');
+   RAISE EXCEPTION 'visitor reserved a profile write directly';
+ EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+END $$;
+RESET ROLE;
+
+-- 5. A profile save may finish only while its reservation is current.
+SET LOCAL ROLE service_role;
+DO $$
+DECLARE
+  visitor CONSTANT uuid := '00000000-0000-4000-8000-0000000000d2';
+  stale_token uuid;
+  current_token uuid;
+BEGIN
+  stale_token := public.reserve_profile_write(visitor);
+  IF NOT EXISTS (
+    SELECT 1 FROM public.user_profiles
+    WHERE user_id = visitor AND topics = ARRAY['hope'] AND profile_write_token = stale_token
+  ) THEN
+    RAISE EXCEPTION 'reserving a write changed the existing profile';
+  END IF;
+
+  UPDATE public.user_profiles
+  SET consent_to_personalization = false, consent_keep_text = false, topics = '{}',
+    preference_embedding = NULL, preference_model_version = NULL, description_ciphertext = NULL
+  WHERE user_id = visitor;
+  UPDATE public.user_profiles SET consent_to_personalization = true
+  WHERE user_id = visitor AND profile_write_token = stale_token;
+  IF FOUND THEN RAISE EXCEPTION 'a save completed after consent was withdrawn'; END IF;
+
+  stale_token := public.reserve_profile_write(visitor);
+  DELETE FROM public.user_profiles WHERE user_id = visitor;
+  current_token := public.reserve_profile_write(visitor);
+  UPDATE public.user_profiles SET consent_to_personalization = true
+  WHERE user_id = visitor AND profile_write_token = stale_token;
+  IF FOUND THEN RAISE EXCEPTION 'a save completed after the profile was deleted'; END IF;
+
+  UPDATE public.user_profiles SET consent_to_personalization = true, topics = ARRAY['hope']
+  WHERE user_id = visitor AND profile_write_token = current_token;
+  IF NOT FOUND THEN RAISE EXCEPTION 'the current save failed'; END IF;
+  IF EXISTS (SELECT 1 FROM public.user_profiles WHERE user_id = visitor AND profile_write_token IS NOT NULL) THEN
+    RAISE EXCEPTION 'a completed save left a reusable reservation';
+  END IF;
 END $$;
 RESET ROLE;
 ROLLBACK;

@@ -173,7 +173,14 @@ try {
 
     const personalized = await makePage();
     let submitted;
+    let anonymousSessionCreated = false;
+    await personalized.route("**/api/session", async (route) => {
+      assert.equal(route.request().method(), "POST");
+      anonymousSessionCreated = true;
+      await route.fulfill({ status: 201, json: { hasSession: true } });
+    });
     await personalized.route((url) => url.pathname === "/api/profile", async (route) => {
+      assert.ok(anonymousSessionCreated, "First-time opt-in needs a verified session first");
       submitted = JSON.parse(route.request().postData() || "{}");
       await route.fulfill({
         json: {
@@ -198,7 +205,7 @@ try {
     assert.equal(submitted.gender, "prefer_not_to_say");
     assert.equal(submitted.consentStorePreferences, true);
     assert.equal(submitted.consentKeepText, false);
-    console.log("PASS: personalization submits consented, strictly typed profile without text retention");
+    console.log("PASS: first-time opt-in creates a session before submitting the profile");
     await personalized.close();
 
     const support = await makePage();
