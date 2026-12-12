@@ -1,0 +1,9 @@
+# Optional: scanned PDF / JPG text extraction (pipeline/scanned_text.py). Not needed for tests.
+# Tesseract itself is a system package: `brew install tesseract tesseract-lang` or
+# `apt-get install tesseract-ocr tesseract-ocr-chi-tra tesseract-ocr-chi-tra-vert`.
+# Better accuracy: the tessdata_best chi_tra / chi_tra_vert models, with TESSDATA_PREFIX_BEST set to their folder.
+pymupdf==2.2
+pillow==13.0.0
+# PP-OCR models through ONNX, bundled in the wheel (Python 3.12 or lower). Its bundled PP-OCRv4
+# "ch" model mis-reads Traditional Chinese; see docs/scanned-text-extraction.md before relying on it.
+rapidocr_onnxruntime==1.3.24

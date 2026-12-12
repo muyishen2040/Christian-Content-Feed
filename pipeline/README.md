@@ -31,6 +31,10 @@ Use this workflow with existing local drafts from 水深之處 and 東湖禮拜�
 
    The command fills empty text fields on existing drafts only. If either field is already populated, the draft changed, or the record is no longer eligible, it reports a skip. Existing text, review, rights and publication status stay intact. The same workflow applies to each later batch.
 
+### Scanned PDFs and images (靈友)
+
+`scanned_text.py` reads scanned PDF pages and JPG/PNG files: PDF text layer first, otherwise OCR with layout handling (columns, vertical text, headers, page numbers, captions), a confidence score and review flags per page. `body` keeps the engine's characters verbatim. Findings, accuracy numbers and the runbook are in [docs/scanned-text-extraction.md](../docs/scanned-text-extraction.md). Its optional dependencies are in `requirements-ocr.txt`; the tests need none of them.
+
 ## Working files
 
 Batches, enriched batches and sidecars hold real imported titles and links. Keep them under `pipeline/work/` (gitignored; create it with `mkdir -p pipeline/work`) or outside the repo, and never commit them. Every example below uses `pipeline/work/`. A test checks that these paths are ignored and that no batch file is tracked.
