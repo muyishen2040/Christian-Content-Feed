@@ -50,6 +50,15 @@ try {
       const headerRect = document
         .querySelector(".wf-corner-header")
         ?.getBoundingClientRect();
+      const stageRect = document
+        .querySelector(".wf-fan-stage")
+        ?.getBoundingClientRect();
+      const footerRect = document
+        .querySelector(".wf-micro-footer")
+        ?.getBoundingClientRect();
+      const saveHaloRect = document
+        .querySelector(".wf-toss-halo.top")
+        ?.getBoundingClientRect();
       const covers = [...document.querySelectorAll(".story-cover")];
       const backgrounds = covers.map(
         (el) => getComputedStyle(el).backgroundImage,
@@ -68,12 +77,27 @@ try {
           Boolean(headerRect) &&
           headerRect.left >= -2 &&
           headerRect.right <= viewport + 2,
+        headerClearsCard:
+          Boolean(activeRect && headerRect) &&
+          activeRect.top >= headerRect.bottom - 1,
+        haloClearsHeader:
+          Boolean(saveHaloRect && headerRect) &&
+          saveHaloRect.top >= headerRect.bottom - 1,
+        stageClearsFooter:
+          Boolean(stageRect && footerRect) &&
+          stageRect.bottom <= footerRect.top + 1,
         hasBackground,
       };
     });
     assert.ok(
       layout.scrollWidth <= width + 1 && layout.activeFits && layout.headerFits,
       `Layout overflow at ${width}px: ${JSON.stringify(layout)}`,
+    );
+    assert.ok(
+      layout.headerClearsCard &&
+        layout.haloClearsHeader &&
+        layout.stageClearsFooter,
+      `Header/footer overlap at ${width}px: ${JSON.stringify(layout)}`,
     );
     assert.ok(layout.hasBackground, "All story cards require a cover visual");
 
@@ -178,6 +202,39 @@ try {
     "book",
   );
 
+  // Verify iPhone 13 (390x664) header/footer clearance (MUY-56, MUY-57)
+  await page.setViewportSize({ width: 390, height: 664 });
+  const iphoneClearance = await page.evaluate(() => {
+    const header = document
+      .querySelector(".wf-corner-header")
+      .getBoundingClientRect();
+    const card = document
+      .querySelector('[data-fan-card-active="true"]')
+      .getBoundingClientRect();
+    const stage = document
+      .querySelector(".wf-fan-stage")
+      .getBoundingClientRect();
+    const footer = document
+      .querySelector(".wf-micro-footer")
+      .getBoundingClientRect();
+    const saveHalo = document
+      .querySelector(".wf-toss-halo.top")
+      .getBoundingClientRect();
+    return {
+      headerBottom: header.bottom,
+      cardTop: card.top,
+      haloTop: saveHalo.top,
+      stageBottom: stage.bottom,
+      footerTop: footer.top,
+    };
+  });
+  assert.ok(
+    iphoneClearance.cardTop >= iphoneClearance.headerBottom &&
+      iphoneClearance.haloTop >= iphoneClearance.headerBottom &&
+      iphoneClearance.stageBottom <= iphoneClearance.footerTop + 1,
+    `iPhone 13 clearance failed: ${JSON.stringify(iphoneClearance)}`,
+  );
+
   await page.setViewportSize({ width: 320, height: 568 });
   const bookLayout = await page
     .locator('[data-fan-card-active="true"]')
@@ -213,6 +270,29 @@ try {
   );
   assert.ok(savedWidth <= 376, `/saved overflow at 375px: ${savedWidth}`);
   await page.getByRole("link", { name: "← 返回故事" }).click();
+  await page.locator('[data-fan-card-active="true"]').first().waitFor();
+
+  // Verify Chinese 404 page inherits persisted style and links back to feed & saved (MUY-58)
+  const notFoundRes = await page.goto(`${baseUrl}/nope`, {
+    waitUntil: "networkidle",
+  });
+  assert.equal(notFoundRes?.status(), 404, "Unknown URL must return HTTP 404");
+  await page.getByTestId("not-found-page").waitFor();
+  assert.equal(
+    await page.getByTestId("styled-page-shell").getAttribute("data-feed-style"),
+    "book",
+    "404 page must inherit the reader's chosen style",
+  );
+  await page.getByRole("heading", { name: "找不到這個頁面" }).waitFor();
+  assert.equal(
+    await page.getByRole("link", { name: "返回故事動態" }).getAttribute("href"),
+    "/",
+  );
+  assert.equal(
+    await page.getByRole("link", { name: "前往我的收藏" }).getAttribute("href"),
+    "/saved",
+  );
+  await page.getByRole("link", { name: "返回故事動態" }).click();
   await page.locator('[data-fan-card-active="true"]').first().waitFor();
 
   // Verify visible keyboard focus outline on the active fan card via real Tab navigation

@@ -26,11 +26,16 @@ export function createHttpApiClient(fetcher: typeof fetch = fetch): ApiClient {
       ...init,
     });
     if (!response.ok) {
+      const contentType =
+        response.headers?.get("content-type")?.toLowerCase() ?? "";
+      const isJson = contentType.includes("application/json");
       await response.body?.cancel().catch(() => {});
       // Do not reflect raw text, server traces or arbitrary error bodies into the UI.
       throw new ApiError(
         response.status,
-        "HTTP_ERROR",
+        response.status === 404 && !isJson
+          ? "ENDPOINT_NOT_FOUND"
+          : "HTTP_ERROR",
         `Request failed (${response.status})`,
       );
     }

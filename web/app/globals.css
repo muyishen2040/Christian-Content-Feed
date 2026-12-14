@@ -1368,14 +1368,15 @@ body:has(.wf-unfold-view) .feedback-notice {
   position: relative;
   width: 100%;
   height: 100%;
+  display: flex;
+  flex-direction: column;
 }
 
-/* Floating Corner Chrome (zero header bar stealing vertical card height) */
+/* Floating Corner Chrome (dedicated top row so header never covers cards) */
 .wf-corner-header {
-  position: absolute;
-  top: max(14px, env(safe-area-inset-top));
-  left: 18px;
-  right: 18px;
+  position: relative;
+  flex-shrink: 0;
+  padding: max(14px, env(safe-area-inset-top)) 18px 8px;
   z-index: 30;
   display: flex;
   align-items: center;
@@ -1546,7 +1547,7 @@ body:has(.wf-unfold-view) .feedback-notice {
 /* Welcome & Floating Notices inside Wide-Fan Shell */
 .wf-welcome-overlay {
   position: absolute;
-  top: 70px;
+  top: calc(max(14px, env(safe-area-inset-top)) + 58px);
   left: 50%;
   transform: translateX(-50%);
   width: min(calc(100% - 28px), 440px);
@@ -1560,7 +1561,7 @@ body:has(.wf-unfold-view) .feedback-notice {
 }
 .wf-floating-banner {
   position: absolute;
-  top: 70px;
+  top: calc(max(14px, env(safe-area-inset-top)) + 58px);
   left: 50%;
   transform: translateX(-50%);
   width: min(calc(100% - 32px), 440px);
@@ -1590,12 +1591,14 @@ body:has(.wf-unfold-view) .feedback-notice {
 .wf-state-wrap {
   position: relative;
   z-index: 10;
-  height: 100%;
+  flex: 1 1 0;
+  min-height: 0;
+  width: 100%;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding: 76px 20px 44px;
+  padding: 16px 20px;
   gap: 14px;
 }
 .wf-skeleton-card {
@@ -1634,21 +1637,21 @@ body:has(.wf-unfold-view) .feedback-notice {
 
 /* Wide Bottom-Pivoted Infinite Fan Stage */
 .wf-fan-stage {
-  position: absolute;
-  inset: 0;
+  position: relative;
+  flex: 1 1 0;
+  min-height: 0;
+  width: 100%;
   z-index: 10;
   display: flex;
   align-items: center;
   justify-content: center;
-  padding-top: 32px;
-  padding-bottom: 34px;
   touch-action: none;
   overflow: hidden;
 }
 .wf-hero-card {
   position: absolute;
   width: min(88%, 432px);
-  height: min(calc(100% - 92px), 690px);
+  height: min(calc(100% - 20px), 660px);
   transform-origin: 50% 155%;
   overflow: hidden;
   display: flex;
@@ -2413,14 +2416,14 @@ body:has(.wf-unfold-view) .feedback-notice {
     color 150ms ease;
 }
 .wf-toss-halo.top {
-  top: 20px;
+  top: calc(max(14px, env(safe-area-inset-top)) + 68px);
   background: var(--wf-orb-bg);
   border: 1.5px solid var(--wf-accent);
   color: var(--wf-accent);
   backdrop-filter: blur(12px);
 }
 .wf-toss-halo.bottom {
-  bottom: 34px;
+  bottom: calc(max(10px, env(safe-area-inset-bottom)) + 58px);
   background: var(--wf-orb-bg);
   border: 1.5px solid var(--wf-pass);
   color: var(--wf-pass);
@@ -2445,19 +2448,61 @@ body:has(.wf-unfold-view) .feedback-notice {
 
 /* Quiet Bottom Micro-Footer */
 .wf-micro-footer {
-  position: absolute;
-  left: 16px;
-  right: 16px;
-  bottom: max(8px, env(safe-area-inset-bottom));
+  position: relative;
+  flex-shrink: 0;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 16px max(10px, env(safe-area-inset-bottom));
   z-index: 25;
   display: flex;
   align-items: center;
   justify-content: center;
   flex-wrap: wrap;
-  gap: 8px 14px;
+  gap: 4px 14px;
   font-size: 11px;
-  color: var(--wf-ink-3);
-  pointer-events: none;
+  color: var(--wf-ink-2);
+  background: color-mix(in srgb, var(--wf-surface) 84%, transparent);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border-top: 1px solid var(--wf-line);
+  pointer-events: auto;
+}
+.wf-shell[data-feed-style="liquid"] .wf-micro-footer {
+  background: rgba(9, 14, 17, 0.78);
+}
+.wf-stage-error {
+  position: fixed;
+  z-index: 120;
+  bottom: calc(max(10px, env(safe-area-inset-bottom)) + 56px);
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  width: min(100% - 32px, 420px);
+  padding: 10px 14px;
+  background: var(--wf-surface);
+  color: var(--ui-error);
+  border: 1px solid var(--wf-line);
+  border-radius: 12px;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.16);
+  font-size: 13.5px;
+  font-weight: 500;
+}
+.wf-shell[data-feed-style="liquid"] .wf-stage-error {
+  background: rgba(20, 28, 32, 0.94);
+  color: #ffb4ac;
+}
+.wf-stage-error-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 36px;
+  min-height: 36px;
+  border: 0;
+  background: transparent;
+  color: inherit;
 }
 .wf-micro-note,
 .wf-micro-link {
@@ -2648,10 +2693,21 @@ body:has(.wf-unfold-view) .feedback-notice {
   align-items: center;
   justify-content: center;
   gap: 6px;
+  transition:
+    opacity 150ms ease,
+    background-color 150ms ease,
+    border-color 150ms ease;
+}
+.wf-act-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 .wf-act-btn.is-on {
   border-color: var(--wf-accent);
   color: var(--wf-accent);
+}
+.wf-act-btn.is-on:disabled {
+  opacity: 0.85;
 }
 .wf-act-btn.is-primary {
   background: var(--wf-accent);
@@ -2663,6 +2719,26 @@ body:has(.wf-unfold-view) .feedback-notice {
   text-align: center;
   font-size: 12.5px;
   color: var(--ui-error);
+}
+.wf-shell[data-feed-style="liquid"] .wf-unfold-error {
+  color: #ffb4ac;
+}
+.wf-unfold-saved-error {
+  margin: 8px 0 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  font-size: 12.5px;
+  color: var(--wf-ink-2);
+}
+.wf-unfold-saved-error button {
+  border: 0;
+  background: transparent;
+  color: var(--wf-accent);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 
 @media (max-width: 360px) {

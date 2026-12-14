@@ -412,3 +412,36 @@ test("HTTP errors cancel unread response bodies", async () => {
   );
   assert.equal(cancelled, true);
 });
+
+test("HTTP adapter distinguishes non-JSON 404 missing routes from JSON 404 API errors", async () => {
+  const html404 = createHttpApiClient(
+    async () =>
+      new Response("<!doctype html><html>404</html>", {
+        status: 404,
+        headers: { "content-type": "text/html; charset=utf-8" },
+      }),
+  );
+  await assert.rejects(
+    () => html404.getSaved(),
+    (error) =>
+      error instanceof ApiError &&
+      error.status === 404 &&
+      error.code === "ENDPOINT_NOT_FOUND",
+  );
+
+  const json404 = createHttpApiClient(async () =>
+    Response.json({ error: "not_found" }, { status: 404 }),
+  );
+  await assert.rejects(
+    () =>
+      json404.sendFeedback({
+        testimonyId: storyId,
+        action: "save",
+        requestId: id(202),
+      }),
+    (error) =>
+      error instanceof ApiError &&
+      error.status === 404 &&
+      error.code === "HTTP_ERROR",
+  );
+});

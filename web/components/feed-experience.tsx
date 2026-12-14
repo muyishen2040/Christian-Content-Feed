@@ -37,6 +37,9 @@ export function FeedExperience() {
     savedStories,
     savedLoading,
     savedError,
+    refreshSaved,
+    lastFeedbackError,
+    dismissFeedbackError,
     safetyState,
     isMock,
     error,
@@ -651,6 +654,24 @@ export function FeedExperience() {
           <X size={21} strokeWidth={2} />
         </div>
 
+        {!unfoldedEntry && lastFeedbackError ? (
+          <div
+            className="wf-stage-error"
+            role="alert"
+            data-testid="stage-feedback-error"
+          >
+            <span>{lastFeedbackError}</span>
+            <button
+              type="button"
+              className="wf-stage-error-close"
+              aria-label="關閉錯誤提示"
+              onClick={dismissFeedbackError}
+            >
+              <X size={16} strokeWidth={1.75} aria-hidden="true" />
+            </button>
+          </div>
+        ) : null}
+
         {/* Quiet bottom micro-footer (support link + mock notice + optional load-more button) */}
         <footer className="wf-micro-footer">
           {isMock ? (
@@ -684,7 +705,10 @@ export function FeedExperience() {
         }
         reaction={unfoldedFeedback?.reaction ?? null}
         saved={Boolean(unfoldedFeedback?.saved)}
-        busy={Boolean(unfoldedFeedback?.busy) || savedLoading || !!savedError}
+        busy={Boolean(unfoldedFeedback?.busy)}
+        saveBusy={Boolean(unfoldedFeedback?.busy) || savedLoading}
+        savedError={savedError}
+        onRetrySaved={() => void refreshSaved()}
         error={unfoldedFeedback?.error ?? null}
         onClose={() => setUnfoldedStoryId(null)}
         onInterested={() => {

@@ -93,6 +93,8 @@ export function SavedExperience() {
       </div>
       {feed.dataSource === "mock" ? (
         <p className="sp-footnote">開發預覽：收藏僅保留於本次瀏覽。</p>
+      ) : feed.feedbackLocalOnly ? (
+        <p className="sp-footnote">目前收藏僅保留於本次瀏覽。</p>
       ) : null}
     </>
   );
