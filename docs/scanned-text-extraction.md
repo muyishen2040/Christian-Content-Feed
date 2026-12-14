@@ -105,6 +105,13 @@ python -m pipeline.scanned_text pipeline/work/pdfs/*.pdf --engines tesseract,pad
 
 `sources.json` maps each file name to its original Dropbox URL from the catalog importer, so the URL travels with the text. Logs print counts and flags only, never page text. Packets and previews must stay under `pipeline/work/` or outside the checkout, and the command refuses anything else.
 
+## Getting the PDFs
+
+`pipeline/canaan_pdfs.py` downloads a bounded set of PDFs from the catalog batch that `importers/canaan_magazine.py` writes. It checks robots.txt (redirects included), rate-limits, resumes, verifies each file is a PDF and records hashes and the original URL. Two facts were found on 2026-12-14 through a browser:
+
+- Every catalog link points at a **whole-issue PDF** (for example 靈友311.pdf), not one article. An article is a page range inside the issue. It starts at the catalog's page number and ends before the next article's page. Printed page numbers can differ from PDF page numbers, so the page-number lines the extractor sets aside are what map one to the other.
+- The links are Dropbox share links (`/s/...`), and **Dropbox's robots.txt disallows `/s/` for every agent**. The downloader refuses them, so for now PDFs for review must be saved by a person.
+
 ## Not done yet
 
 - **Real 靈友 pages.** Download needs `www.canaan.org.tw`, `www.dropbox.com` and `dl.dropboxusercontent.com` on the environment's allow list, or files saved by a person. After that, hand-check 5 to 10 pages (recent, old scan, vertical, two columns) and rerun the numbers.
