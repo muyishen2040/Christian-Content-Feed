@@ -8,7 +8,7 @@ import { useFeedSession } from "./feed-session-provider";
 import { StyleSwitcherOrb } from "./style-switcher";
 
 type StyledPageShellProps = {
-  activePage: "saved" | "personalize" | "story" | "support";
+  activePage: "saved" | "personalize" | "story" | "support" | "not-found";
   statusLabel?: string;
   children: ReactNode;
 };

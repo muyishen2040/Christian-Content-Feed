@@ -311,6 +311,61 @@ try {
   assert.equal(calls, 2);
   console.log("PASS: accessible error and retry state");
   await failed.close();
+
+  // Verify MUY-59: /stories/[id] distinguishes 404 (not available) vs 503 (retryable error)
+  const storyNotFound = await newPage();
+  await storyNotFound.route(
+    (url) => url.pathname.startsWith("/api/stories/"),
+    (route) => route.fulfill({ status: 404, json: { error: "not_found" } }),
+  );
+  await storyNotFound.goto(`${baseUrl}/stories/does-not-exist`);
+  await storyNotFound.getByTestId("story-not-found").waitFor();
+  await storyNotFound
+    .getByRole("heading", { name: "這則故事目前已無法閱讀" })
+    .waitFor();
+  assert.equal(
+    await storyNotFound.getByRole("link", { name: "前往我的收藏" }).count(),
+    1,
+  );
+  assert.equal(
+    await storyNotFound.getByRole("button", { name: "重試載入" }).count(),
+    0,
+  );
+  await storyNotFound.close();
+
+  const storyTransient = await newPage();
+  let storyAttempts = 0;
+  await storyTransient.route(
+    (url) => url.pathname.startsWith("/api/stories/"),
+    (route) => {
+      storyAttempts++;
+      if (storyAttempts === 1) {
+        return route.fulfill({
+          status: 503,
+          json: { error: "story_unavailable" },
+        });
+      }
+      return route.fulfill({
+        json: {
+          story: stories[0],
+          articleText: "[H1] 重試成功章節\n\n重試後成功載入的全文。",
+        },
+      });
+    },
+  );
+  await storyTransient.goto(`${baseUrl}/stories/${stories[0].id}`);
+  await storyTransient.getByTestId("story-load-error").waitFor();
+  await storyTransient
+    .getByRole("heading", { name: "暫時無法載入這則故事" })
+    .waitFor();
+  await storyTransient.getByRole("button", { name: "重試載入" }).click();
+  await storyTransient
+    .locator(".story-article-text")
+    .getByRole("heading", { name: "重試成功章節", level: 2 })
+    .waitFor();
+  assert.equal(storyAttempts, 2);
+  console.log("PASS: story 404 vs retryable server error states");
+  await storyTransient.close();
 } finally {
   await browser.close();
 }

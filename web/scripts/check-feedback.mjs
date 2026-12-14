@@ -249,6 +249,132 @@ try {
   console.log(
     "PASS: feedback, undo, Saved reload, pagination, and failed-request recovery",
   );
+  await page.close();
+
+  // Verify MUY-61: transient /api/saved 503 does not disable reader feedback buttons,
+  // and disabled buttons visibly look disabled.
+  const saved503Page = await browser.newPage({
+    viewport: { width: 375, height: 820 },
+    locale: "zh-TW",
+    reducedMotion: "reduce",
+  });
+  await saved503Page.route("**/api/feed**", async (route) => {
+    if (new URL(route.request().url()).pathname !== "/api/feed")
+      return route.fulfill({
+        status: 200,
+        json: { accepted: true, eventId: uuid(998) },
+      });
+    return route.fulfill({
+      json: {
+        items: stories.slice(0, 4).map((story, i) => ({ ...story, rank: i + 1 })),
+        nextCursor: null,
+        batchId: uuid(1301),
+        feedVariant: "baseline",
+        safetyState: "normal",
+        mock: false,
+      },
+    });
+  });
+  await saved503Page.route("**/api/saved**", (route) =>
+    route.fulfill({ status: 503, json: { error: "temporary" } }),
+  );
+  await saved503Page.route("**/api/feedback", (route) => {
+    const input = route.request().postDataJSON();
+    return route.fulfill({
+      json: {
+        eventId: uuid(1401),
+        testimonyId: input.testimonyId,
+        reaction: input.action === "interested" ? "interested" : null,
+        saved: input.action === "save",
+      },
+    });
+  });
+  await saved503Page.goto(baseUrl);
+  await saved503Page.locator('[data-testid="testimony-card"]').first().waitFor();
+  const skip503 = saved503Page.getByRole("button", { name: "略過，直接探索" });
+  if (await skip503.isVisible()) await skip503.click();
+  await focusAndOpenStory(saved503Page, "測試故事 1");
+  const group503 = saved503Page.getByRole("group", { name: "測試故事 1的回饋" });
+  assert.equal(
+    await group503.getByRole("button", { name: "感興趣" }).isDisabled(),
+    false,
+    "savedError must not disable 感興趣",
+  );
+  assert.equal(
+    await group503.getByRole("button", { name: "不適合我" }).isDisabled(),
+    false,
+    "savedError must not disable 不適合我",
+  );
+  assert.equal(
+    await group503.getByRole("button", { name: "收藏", exact: true }).isDisabled(),
+    false,
+    "savedError must not disable 收藏",
+  );
+  await group503.getByRole("button", { name: "感興趣" }).click();
+  const pressed503 = group503.getByRole("button", {
+    name: /感興趣/,
+    pressed: true,
+  });
+  await pressed503.waitFor();
+  const disabledOpacity = await pressed503.evaluate((el) =>
+    Number.parseFloat(getComputedStyle(el).opacity),
+  );
+  assert.ok(
+    disabledOpacity < 1,
+    `Disabled reader button must look visually disabled, got opacity=${disabledOpacity}`,
+  );
+  await saved503Page.close();
+
+  // Verify MUY-61: missing /api/saved 404 (pre-MUY-29 prod) falls back to local-only
+  // session feedback & saved list cleanly without errors.
+  const prod404Page = await browser.newPage({
+    viewport: { width: 375, height: 820 },
+    locale: "zh-TW",
+    reducedMotion: "reduce",
+  });
+  await prod404Page.route("**/api/feed**", async (route) => {
+    if (new URL(route.request().url()).pathname !== "/api/feed")
+      return route.fulfill({
+        status: 200,
+        json: { accepted: true, eventId: uuid(997) },
+      });
+    return route.fulfill({
+      json: {
+        items: stories.slice(0, 4).map((story, i) => ({ ...story, rank: i + 1 })),
+        nextCursor: null,
+        batchId: uuid(1302),
+        feedVariant: "baseline",
+        safetyState: "normal",
+        mock: false,
+      },
+    });
+  });
+  await prod404Page.route("**/api/saved**", (route) =>
+    route.fulfill({
+      status: 404,
+      contentType: "text/html; charset=utf-8",
+      body: "<!doctype html><html>404</html>",
+    }),
+  );
+  await prod404Page.goto(baseUrl);
+  await prod404Page.locator('[data-testid="testimony-card"]').first().waitFor();
+  const skip404 = prod404Page.getByRole("button", { name: "略過，直接探索" });
+  if (await skip404.isVisible()) await skip404.click();
+  await focusAndOpenStory(prod404Page, "測試故事 1");
+  const group404 = prod404Page.getByRole("group", { name: "測試故事 1的回饋" });
+  await group404.getByRole("button", { name: "收藏", exact: true }).click();
+  await group404.getByRole("button", { name: "已收藏" }).waitFor();
+  await prod404Page.keyboard.press("Escape");
+  await prod404Page.getByTestId("unfold-reader").waitFor({ state: "detached" });
+  await prod404Page.getByRole("link", { name: "我的收藏" }).click();
+  await prod404Page.getByTestId("saved-grid").waitFor();
+  assert.equal(
+    await prod404Page.getByTestId("saved-grid").getByText("測試故事 1").count(),
+    1,
+  );
+  await prod404Page.getByText("目前收藏僅保留於本次瀏覽。").waitFor();
+  console.log("PASS: MUY-61 savedError non-blocking + pre-MUY-29 local fallback");
+  await prod404Page.close();
 } finally {
   await browser.close();
 }

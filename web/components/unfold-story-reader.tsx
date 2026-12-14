@@ -16,6 +16,7 @@ type UnfoldStoryReaderProps = {
   reaction: "interested" | "not_for_me" | null;
   saved: boolean;
   busy: boolean;
+  saveBusy?: boolean;
   error: string | null;
   savedError?: string | null;
   onRetrySaved?: () => void;
@@ -39,6 +40,7 @@ export function UnfoldStoryReader({
   reaction,
   saved,
   busy,
+  saveBusy,
   error,
   savedError,
   onRetrySaved,
@@ -252,7 +254,7 @@ export function UnfoldStoryReader({
             type="button"
             className={`wf-act-btn is-primary ${saved ? "is-saved" : ""}`}
             aria-pressed={saved}
-            disabled={busy}
+            disabled={saveBusy ?? busy}
             onClick={onSaveToggle}
           >
             <Bookmark
@@ -268,22 +270,16 @@ export function UnfoldStoryReader({
           <p className="wf-unfold-error" role="alert">
             {error}
           </p>
-        ) : savedError ? (
-          <p className="wf-unfold-error" role="alert">
+        ) : null}
+        {savedError ? (
+          <div className="wf-unfold-saved-error" role="status">
             <span>{savedError}</span>
             {onRetrySaved ? (
-              <>
-                {" "}
-                <button
-                  type="button"
-                  className="wf-unfold-retry"
-                  onClick={onRetrySaved}
-                >
-                  重試
-                </button>
-              </>
+              <button type="button" onClick={onRetrySaved}>
+                重試
+              </button>
             ) : null}
-          </p>
+          </div>
         ) : null}
       </footer>
     </section>

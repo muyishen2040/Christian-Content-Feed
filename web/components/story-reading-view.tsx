@@ -24,18 +24,77 @@ export function StoryReadingView({ storyId }: { storyId: string }) {
       : undefined);
 
   if (!story) {
+    if (article.status === "loading") {
+      return (
+        <main className="sp-main sp-main--narrow">
+          <Link href="/" scroll={false} className="sp-back-link">
+            ← 返回故事
+          </Link>
+          <div className="sp-surface-card sp-empty-card" role="status">
+            <h1 className="sp-empty-title">載入見證中…</h1>
+          </div>
+        </main>
+      );
+    }
+
+    if (article.status === "error") {
+      return (
+        <main className="sp-main sp-main--narrow">
+          <Link href="/" scroll={false} className="sp-back-link">
+            ← 返回故事
+          </Link>
+          <div
+            className="sp-surface-card sp-empty-card"
+            role="alert"
+            data-testid="story-load-error"
+          >
+            <h1 className="sp-empty-title">暫時無法載入這則故事</h1>
+            <p className="sp-lead-copy">
+              目前連線不穩或伺服器忙碌中，請稍後再試一次。
+            </p>
+            <div className="sp-action-row">
+              <button
+                type="button"
+                className="sp-btn sp-btn--primary"
+                onClick={article.retry}
+              >
+                重試載入
+              </button>
+              <Link
+                className="sp-btn sp-btn--secondary"
+                href="/"
+                scroll={false}
+              >
+                返回故事動態
+              </Link>
+            </div>
+          </div>
+        </main>
+      );
+    }
+
     return (
       <main className="sp-main sp-main--narrow">
         <Link href="/" scroll={false} className="sp-back-link">
           ← 返回故事
         </Link>
-        <div className="sp-surface-card sp-empty-card" role="status">
-          <h1 className="sp-empty-title">
-            {article.status === "loading" ? "載入見證中…" : "無法載入這則故事"}
-          </h1>
-          <Link className="sp-btn sp-btn--primary" href="/" scroll={false}>
-            返回故事動態
-          </Link>
+        <div
+          className="sp-surface-card sp-empty-card"
+          role="status"
+          data-testid="story-not-found"
+        >
+          <h1 className="sp-empty-title">這則故事目前已無法閱讀</h1>
+          <p className="sp-lead-copy">
+            連結可能有誤，或這篇見證已下架而不再公開。你可以回到故事動態，或查看你的收藏。
+          </p>
+          <div className="sp-action-row">
+            <Link className="sp-btn sp-btn--primary" href="/" scroll={false}>
+              返回故事動態
+            </Link>
+            <Link className="sp-btn sp-btn--secondary" href="/saved">
+              前往我的收藏
+            </Link>
+          </div>
         </div>
       </main>
     );

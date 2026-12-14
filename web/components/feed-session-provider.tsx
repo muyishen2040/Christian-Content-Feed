@@ -11,6 +11,7 @@ import {
   type ReactNode,
 } from "react";
 import { createApiClient } from "@/lib/api-client";
+import { ApiError } from "@/lib/api-error";
 import type {
   ApiClient,
   FeedEventRequest,
@@ -62,6 +63,9 @@ type FeedSession = FeedState & {
   savedLoading: boolean;
   savedError: string | null;
   refreshSaved: () => Promise<void>;
+  feedbackLocalOnly: boolean;
+  lastFeedbackError: string | null;
+  dismissFeedbackError: () => void;
   dataSource: "mock" | "http";
 };
 
@@ -88,10 +92,28 @@ export function FeedSessionProvider({ children }: { children: ReactNode }) {
     safetyState: "normal",
   });
   const [feedback, setFeedback] = useState<Record<string, FeedbackState>>({});
+  const feedbackRef = useRef<Record<string, FeedbackState>>({});
   const [savedStories, setSavedStories] = useState<Story[]>([]);
   const [savedLoading, setSavedLoading] = useState(true);
   const [savedError, setSavedError] = useState<string | null>(null);
+  const [feedbackLocalOnly, setFeedbackLocalOnly] = useState(false);
+  const feedbackLocalOnlyRef = useRef(false);
+  const [lastFeedbackError, setLastFeedbackError] = useState<string | null>(
+    null,
+  );
   const [undoTarget, setUndoTarget] = useState<UndoTarget | null>(null);
+  const localUndoRef = useRef(
+    new Map<
+      string,
+      {
+        testimonyId: string;
+        previous: {
+          reaction: "interested" | "not_for_me" | null;
+          saved: boolean;
+        };
+      }
+    >(),
+  );
   const pendingFeedback = useRef(new Set<string>());
   const retryFeedback = useRef(new Map<string, FeedbackRequest>());
   const feedbackSequence = useRef(0);
@@ -235,11 +257,21 @@ export function FeedSessionProvider({ children }: { children: ReactNode }) {
             ...(next[story.id] ?? { reaction: null, busy: false, error: null }),
             saved: true,
           };
+        feedbackRef.current = next;
         return next;
       });
-    } catch {
-      if (version === savedGeneration.current)
-        setSavedError("目前無法載入收藏，請稍後再試。");
+    } catch (err) {
+      if (version === savedGeneration.current) {
+        if (err instanceof ApiError && err.status === 404) {
+          // /api/saved is not deployed yet (MUY-29); fall back to session-local
+          // feedback & saved state so reader controls stay usable without errors.
+          feedbackLocalOnlyRef.current = true;
+          setFeedbackLocalOnly(true);
+          setSavedError(null);
+        } else {
+          setSavedError("目前無法載入收藏，請稍後再試。");
+        }
+      }
     } finally {
       if (version === savedGeneration.current) setSavedLoading(false);
     }
@@ -256,6 +288,81 @@ export function FeedSessionProvider({ children }: { children: ReactNode }) {
     };
   }, [refreshSaved]);
 
+  const applyLocalFeedback = useCallback(
+    (
+      story: Story,
+      action: FeedbackAction | "undo",
+      sequence: number,
+      undoEventId?: string,
+    ) => {
+      const currentEntry = feedbackRef.current[story.id] ?? {
+        reaction: null,
+        saved: false,
+        busy: false,
+        error: null,
+      };
+      const previous = {
+        reaction: currentEntry.reaction,
+        saved: currentEntry.saved,
+      };
+      let nextReaction = previous.reaction;
+      let nextSaved = previous.saved;
+
+      if (action === "undo") {
+        const snapshot = undoEventId
+          ? localUndoRef.current.get(undoEventId)
+          : null;
+        if (snapshot && snapshot.testimonyId === story.id) {
+          nextReaction = snapshot.previous.reaction;
+          nextSaved = snapshot.previous.saved;
+          localUndoRef.current.delete(undoEventId!);
+        }
+      } else if (action === "interested" || action === "not_for_me") {
+        nextReaction = action;
+      } else if (action === "save") {
+        nextSaved = true;
+      } else if (action === "unsave") {
+        nextSaved = false;
+      }
+
+      const eventId = crypto.randomUUID();
+      if (action !== "undo") {
+        localUndoRef.current.set(eventId, { testimonyId: story.id, previous });
+      }
+
+      setFeedback((current) => {
+        const next = {
+          ...current,
+          [story.id]: {
+            reaction: nextReaction,
+            saved: nextSaved,
+            busy: false,
+            error: null,
+          },
+        };
+        feedbackRef.current = next;
+        return next;
+      });
+      setSavedStories((current) =>
+        nextSaved
+          ? [story, ...current.filter((item) => item.id !== story.id)]
+          : current.filter((item) => item.id !== story.id),
+      );
+      setLastFeedbackError(null);
+      if (action === "undo") {
+        setUndoTarget((current) =>
+          current?.story.id === story.id && current.eventId === undoEventId
+            ? null
+            : current,
+        );
+      } else if (sequence > latestNoticeSequence.current) {
+        latestNoticeSequence.current = sequence;
+        setUndoTarget({ story, eventId, action });
+      }
+    },
+    [],
+  );
+
   const applyFeedback = useCallback(
     async (
       story: Story,
@@ -263,8 +370,15 @@ export function FeedSessionProvider({ children }: { children: ReactNode }) {
       undoEventId?: string,
     ) => {
       if (pendingFeedback.current.has(story.id)) return;
-      pendingFeedback.current.add(story.id);
       const sequence = ++feedbackSequence.current;
+      setLastFeedbackError(null);
+
+      if (feedbackLocalOnlyRef.current) {
+        applyLocalFeedback(story, action, sequence, undoEventId);
+        return;
+      }
+
+      pendingFeedback.current.add(story.id);
       const previousRequest = retryFeedback.current.get(story.id);
       const request: FeedbackRequest =
         previousRequest?.action === action &&
@@ -277,14 +391,18 @@ export function FeedSessionProvider({ children }: { children: ReactNode }) {
               ...(undoEventId ? { undoEventId } : {}),
             };
       retryFeedback.current.set(story.id, request);
-      setFeedback((current) => ({
-        ...current,
-        [story.id]: {
-          ...(current[story.id] ?? { reaction: null, saved: false }),
-          busy: true,
-          error: null,
-        },
-      }));
+      setFeedback((current) => {
+        const next = {
+          ...current,
+          [story.id]: {
+            ...(current[story.id] ?? { reaction: null, saved: false }),
+            busy: true,
+            error: null,
+          },
+        };
+        feedbackRef.current = next;
+        return next;
+      });
       try {
         const result = await client.sendFeedback(request);
         if (result.testimonyId !== story.id)
@@ -292,15 +410,19 @@ export function FeedSessionProvider({ children }: { children: ReactNode }) {
         retryFeedback.current.delete(story.id);
         savedGeneration.current += 1;
         setSavedLoading(false);
-        setFeedback((current) => ({
-          ...current,
-          [story.id]: {
-            reaction: result.reaction,
-            saved: result.saved,
-            busy: false,
-            error: null,
-          },
-        }));
+        setFeedback((current) => {
+          const next = {
+            ...current,
+            [story.id]: {
+              reaction: result.reaction,
+              saved: result.saved,
+              busy: false,
+              error: null,
+            },
+          };
+          feedbackRef.current = next;
+          return next;
+        });
         setSavedStories((current) =>
           result.saved
             ? [story, ...current.filter((item) => item.id !== story.id)]
@@ -316,20 +438,35 @@ export function FeedSessionProvider({ children }: { children: ReactNode }) {
           latestNoticeSequence.current = sequence;
           setUndoTarget({ story, eventId: result.eventId, action });
         }
-      } catch {
-        setFeedback((current) => ({
-          ...current,
-          [story.id]: {
-            ...(current[story.id] ?? { reaction: null, saved: false }),
-            busy: false,
-            error: "無法更新，請再試一次。",
-          },
-        }));
+      } catch (err) {
+        if (err instanceof ApiError && err.code === "ENDPOINT_NOT_FOUND") {
+          retryFeedback.current.delete(story.id);
+          feedbackLocalOnlyRef.current = true;
+          setFeedbackLocalOnly(true);
+          setSavedError(null);
+          setSavedLoading(false);
+          applyLocalFeedback(story, action, sequence, undoEventId);
+        } else {
+          const message = "無法更新，請再試一次。";
+          setLastFeedbackError(message);
+          setFeedback((current) => {
+            const next = {
+              ...current,
+              [story.id]: {
+                ...(current[story.id] ?? { reaction: null, saved: false }),
+                busy: false,
+                error: message,
+              },
+            };
+            feedbackRef.current = next;
+            return next;
+          });
+        }
       } finally {
         pendingFeedback.current.delete(story.id);
       }
     },
-    [client],
+    [applyLocalFeedback, client],
   );
 
   const sendFeedback = useCallback(
@@ -358,6 +495,9 @@ export function FeedSessionProvider({ children }: { children: ReactNode }) {
     savedLoading,
     savedError,
     refreshSaved,
+    feedbackLocalOnly,
+    lastFeedbackError,
+    dismissFeedbackError: () => setLastFeedbackError(null),
     dataSource: configuredDataSource,
   };
 
