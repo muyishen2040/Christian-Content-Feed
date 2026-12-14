@@ -1,10 +1,10 @@
 import type { Story } from "./contracts.ts";
 
-// Metadata-only imports use this placeholder until a summary is reviewed.
-const IMPORT_SUMMARY_PLACEHOLDER = "來源連結見證，摘要待人工撰寫。";
-
-export function storySummary(story: Story): string | null {
-  return story.summary === IMPORT_SUMMARY_PLACEHOLDER ? null : story.summary;
+// The server nulls out unreviewed import placeholders before returning a Story,
+// so the client only checks whether a non-empty summary was provided.
+export function storySummary(story: Pick<Story, "summary">): string | null {
+  const trimmed = story.summary?.trim();
+  return trimmed ? trimmed : null;
 }
 
 const illustrativeCovers = [

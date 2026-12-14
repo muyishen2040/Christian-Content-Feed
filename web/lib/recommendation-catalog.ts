@@ -19,11 +19,23 @@ const candidate = z.object({
   published_at: timestamp,
 });
 const similar = candidate.extend({ similarity: z.number() });
+// Shared suffix written by both pipeline/importers/common.py and
+// pipeline/importers/canaan_magazine.py until a human reviews a summary.
+const PENDING_SUMMARY_PATTERN = /摘要待人工撰寫[。.]?\s*$/;
+
+export function reviewedSummary(
+  excerpt: string | null | undefined,
+): string | null {
+  const trimmed = excerpt?.trim();
+  if (!trimmed || PENDING_SUMMARY_PATTERN.test(trimmed)) return null;
+  return trimmed;
+}
+
 export const publishedStoryRow = z.object({
   id: z.uuid(),
   content_type: z.literal("testimony"),
   title: z.string(),
-  excerpt: z.string(),
+  excerpt: z.string().nullable(),
   source_name: z.string(),
   source_url: z.url({ protocol: /^https?$/ }),
   topics: z.array(z.string()),
@@ -35,7 +47,7 @@ export function mapPublishedStory(row: z.infer<typeof publishedStoryRow>) {
     id: row.id,
     contentType: row.content_type,
     title: row.title,
-    summary: row.excerpt,
+    summary: reviewedSummary(row.excerpt),
     sourceName: row.source_name,
     sourceUrl: row.source_url,
     topics: row.topics,

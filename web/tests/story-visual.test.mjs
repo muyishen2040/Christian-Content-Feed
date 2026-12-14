@@ -73,11 +73,9 @@ test("approved HTTPS thumbnail is allowed and non-mock source attribution is req
   );
 });
 
-test("shows a source link without presenting the import placeholder as a reviewed summary", () => {
-  assert.equal(
-    storySummary({ summary: "來源連結見證，摘要待人工撰寫。" }),
-    null,
-  );
+test("returns null when the server omits a reviewed summary and keeps reviewed summaries", () => {
+  assert.equal(storySummary({ summary: null }), null);
+  assert.equal(storySummary({ summary: "   " }), null);
   assert.equal(
     storySummary({ summary: "Editorial summary" }),
     "Editorial summary",

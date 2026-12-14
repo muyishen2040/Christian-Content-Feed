@@ -2664,6 +2664,15 @@ body:has(.wf-unfold-view) .feedback-notice {
   font-size: 12.5px;
   color: var(--ui-error);
 }
+.wf-unfold-retry {
+  border: 0;
+  background: transparent;
+  color: var(--wf-accent);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  padding: 2px 4px;
+}
 
 @media (max-width: 360px) {
   .wf-shell[data-feed-style="polaroid"] .wf-hero-card {
