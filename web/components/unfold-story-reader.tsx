@@ -17,9 +17,9 @@ type UnfoldStoryReaderProps = {
   saved: boolean;
   busy: boolean;
   saveBusy?: boolean;
+  error: string | null;
   savedError?: string | null;
   onRetrySaved?: () => void;
-  error: string | null;
   onClose: () => void;
   onInterested: () => void;
   onNotForMe: () => void;
@@ -41,9 +41,9 @@ export function UnfoldStoryReader({
   saved,
   busy,
   saveBusy,
+  error,
   savedError,
   onRetrySaved,
-  error,
   onClose,
   onInterested,
   onNotForMe,

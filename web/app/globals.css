@@ -2739,6 +2739,7 @@ body:has(.wf-unfold-view) .feedback-notice {
   font-weight: 600;
   text-decoration: underline;
   text-underline-offset: 3px;
+  padding: 2px 4px;
 }
 
 @media (max-width: 360px) {

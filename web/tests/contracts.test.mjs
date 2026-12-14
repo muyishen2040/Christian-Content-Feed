@@ -59,6 +59,11 @@ test("UUIDs, public attribution and editorial summary are required", () => {
     sourceUrl: "https://publisher.example/story",
   };
   assert.ok(storySchema.safeParse(published).success);
+  assert.ok(storySchema.safeParse({ ...published, summary: null }).success);
+  assert.equal(
+    storySchema.safeParse({ ...published, summary: "" }).success,
+    false,
+  );
   assert.equal(
     storySchema.safeParse({ ...published, sourceUrl: null }).success,
     false,
