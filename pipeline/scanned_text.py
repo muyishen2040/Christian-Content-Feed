@@ -336,6 +336,23 @@ def ocr_rapid(image_path: Path) -> list[Line]:
     return lines
 
 
+def ocr_ppocr6(image_path: Path) -> list[Line]:
+    """PP-OCRv6 (PaddleOCR's 2026 models) bundled inside the rapidocr 3 wheel: no model download.
+    It reads Traditional Chinese and vertical columns, and was the most accurate local engine on
+    the real 靈友 pages."""
+    from rapidocr import RapidOCR  # optional dependency (rapidocr>=3.10)
+
+    if "ppocr6" not in _engine_cache:
+        _engine_cache["ppocr6"] = RapidOCR(params={"Global.log_level": "error"})
+    result = _engine_cache["ppocr6"](str(image_path))
+    lines = []
+    for box, text, score in zip(result.boxes if result.boxes is not None else [],
+                                result.txts or (), result.scores or ()):
+        xs, ys = [p[0] for p in box], [p[1] for p in box]
+        lines.append(Line(text, (float(min(xs)), float(min(ys)), float(max(xs)), float(max(ys))), float(score)))
+    return lines
+
+
 def ocr_easy(image_path: Path) -> list[Line]:
     """EasyOCR with its Traditional Chinese model (evaluated; drops most CJK punctuation)."""
     import easyocr  # optional dependency
@@ -358,17 +375,22 @@ def ocr_tesseract(image_path: Path, vertical: bool | None = None) -> list[Line]:
         vertical = image_is_vertical(image_path)
     if not vertical:
         return _tesseract(image_path, False)
+    return by_tiers(lambda crop: _tesseract(crop, True), image_path)
+
+
+def by_tiers(read, image_path: Path) -> list[Line]:
+    """Run an engine on each tier of a vertical page and put the lines back in page coordinates."""
     from PIL import Image
 
     tiers = vertical_tiers(image_path)
     if len(tiers) < 2:
-        return _tesseract(image_path, True)
+        return read(image_path)
     lines = []
     with Image.open(image_path) as img, tempfile.TemporaryDirectory() as tmp:
         for k, (y0, y1) in enumerate(tiers):
             crop = Path(tmp) / f"tier{k}.png"
             img.crop((0, y0, img.width, y1)).save(crop)
-            for ln in _tesseract(crop, True):
+            for ln in read(crop):
                 x0, b0, x1, b1 = ln.box
                 lines.append(Line(ln.text, (x0, b0 + y0, x1, b1 + y0), ln.conf, tier=k))
     return lines
@@ -506,7 +528,7 @@ def text_layer_lines(pdf_page) -> list[Line]:
 
 
 _engine_cache: dict[str, object] = {}
-ENGINES = {"paddle": ocr_rapid, "tesseract": ocr_tesseract, "easyocr": ocr_easy}
+ENGINES = {"ppocr6": ocr_ppocr6, "paddle": ocr_rapid, "tesseract": ocr_tesseract, "easyocr": ocr_easy}
 
 
 # ---------------------------------------------------------------------------- scoring
@@ -631,7 +653,9 @@ def _image_size(path: Path) -> tuple[int, int]:
 
 
 def _run(engine: str, image: Path, vertical: bool) -> list[Line]:
-    return ENGINES[engine](image, vertical=vertical) if engine == "tesseract" else ENGINES[engine](image)
+    if engine == "tesseract":
+        return ocr_tesseract(image, vertical=vertical)
+    return by_tiers(ENGINES[engine], image) if vertical else ENGINES[engine](image)
 
 
 def extract_page(image: Path, pdf_page, label: str, number: int, engines: list[str]) -> PageResult:

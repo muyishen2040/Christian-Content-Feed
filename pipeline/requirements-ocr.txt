@@ -7,3 +7,4 @@ pillow==13.0.0
 # PP-OCR models through ONNX, bundled in the wheel (Python 3.12 or lower). Its bundled PP-OCRv4
 # "ch" model mis-reads Traditional Chinese; see docs/scanned-text-extraction.md before relying on it.
 rapidocr_onnxruntime==1.3.24
+rapidocr==3.10.1          # bundles PP-OCRv6 det/rec models in the wheel (no model download); engine "ppocr6"
