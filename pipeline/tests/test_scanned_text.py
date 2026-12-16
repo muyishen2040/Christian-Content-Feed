@@ -1,5 +1,6 @@
 """Tests for scanned-text layout, scoring and safety. No OCR engine is needed: lines are synthetic."""
 
+import random
 from pathlib import Path
 
 import pytest
@@ -75,6 +76,69 @@ def test_vertical_columns_read_right_to_left_and_fragments_join():
     body, vertical, _, _ = st.assemble(lines, W, H, vertical=True)
     assert vertical
     assert body.startswith("母親的針線盒\n\n母親留下一個鐵製的針線盒的衣裳。")
+
+
+def test_vertical_tiers_read_top_tier_first_then_right_to_left():
+    top = [vline("　上層右欄", 2000, 300, conf=0.95), vline("上層左欄。", 1900, 300)]
+    bottom = [vline("　下層右欄", 2000, 1800), vline("下層左欄。", 1900, 1800)]
+    for ln in top:
+        ln.tier = 0
+    for ln in bottom:
+        ln.tier = 1
+    body, vertical, columns, _ = st.assemble(bottom + top, W, H, vertical=True)
+    assert vertical and columns == 2
+    assert body == "上層右欄上層左欄。\n\n下層右欄下層左欄。"
+
+
+def test_vertical_tiers_without_tags_split_at_a_wide_gap():
+    lines = [vline("上層右欄", 2000, 300), vline("上層左欄", 1900, 300),
+             vline("下層右欄", 2000, 1800), vline("下層左欄", 1900, 1800)]
+    assert [len(t) for t in st._tiers(lines)] == [2, 2]
+
+
+def test_body_line_or_title_in_the_margin_band_is_not_a_running_header():
+    lines = [
+        hline("經歷疫情中", 300, 80, size=120),                    # large title in the top band
+        hline("　　當新冠肺炎疫情隨時序進入六月初，在台灣已然進入疫情收尾。", 220, 700),
+        hline("焦慮如水銀洩地般蔓延開來，害怕與恐懼的情緒迅速傳播，造成", 220, 3250),  # last body line
+        hline("靈友", 220, 3330, size=34),                        # running footer
+        hline("～～", 220, 3400, size=150),                       # large decoration at the bottom
+    ]
+    st.classify_margins(lines, W, H, vertical=False)
+    assert [ln.role for ln in lines] == ["body", "body", "body", "footer", "footer"]
+
+
+def test_speckle_share_tells_scanner_noise_from_strokes():
+    from PIL import Image, ImageDraw
+
+    strokes = Image.new("L", (400, 400), 255)
+    draw = ImageDraw.Draw(strokes)
+    for x in range(40, 360, 40):
+        draw.line((x, 40, x, 360), fill=0, width=3)
+    noisy = strokes.copy()
+    rng = random.Random(7)
+    for _ in range(1500):
+        noisy.putpixel((rng.randrange(1, 399), rng.randrange(1, 399)), 0)
+    assert st._speckle_share(strokes) < 0.01
+    assert st._speckle_share(noisy) > st.SPECKLE_MAX
+
+
+def test_vertical_page_with_a_strip_along_the_bottom_is_still_vertical(tmp_path):
+    from PIL import Image, ImageDraw
+
+    page = Image.new("L", (800, 1100), 255)
+    draw = ImageDraw.Draw(page)
+    for x in range(120, 680, 30):              # vertical text columns, two tiers
+        for y0, y1 in ((120, 480), (520, 820)):
+            for y in range(y0, y1, 22):
+                draw.rectangle((x, y, x + 16, y + 16), fill=0)
+    for y in range(880, 960, 14):              # a band of horizontal lines (a music staff)
+        draw.line((60, y, 740, y), fill=0, width=2)
+    path = tmp_path / "page.png"
+    page.save(path)
+    assert st.image_is_vertical(path)
+    tiers = st.vertical_tiers(path)
+    assert len(tiers) == 3 and tiers[0][1] < 520 <= tiers[1][1]
 
 
 def test_caption_is_set_aside_not_dropped():

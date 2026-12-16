@@ -72,6 +72,7 @@ class Line:
     box: tuple[float, float, float, float]  # x0, y0, x1, y1 in page pixels
     conf: float                             # 0..1; 1.0 for a text layer
     role: str = "body"                      # body | title | header | footer | page_number | caption
+    tier: int = -1                          # band of a vertical page the line was read in, if known
 
     @property
     def w(self) -> float:
@@ -182,6 +183,11 @@ def classify_margins(lines: list[Line], width: float, height: float, vertical: b
         size = ln.w if vertical else ln.h
         if _PAGE_NO.match(text) and (cy < top or cy > bottom or len(text) <= 3 and size < char_size * 0.95):
             ln.role = "page_number"
+        # A running header or footer is short: a full body line in the margin band stays in the
+        # body, and so does a large title at the top (both happened on 靈友 307). Large marks at
+        # the bottom stay footers: the 1976 pages print a strip of music there.
+        elif (cy < top or cy > bottom) and len(text) > 24 or cy < top and size >= char_size * 1.3:
+            continue
         elif cy < top and not vertical:
             ln.role = "header"
         elif cy > bottom:
@@ -192,7 +198,9 @@ def classify_margins(lines: list[Line], width: float, height: float, vertical: b
 
 def _columns(lines: list[Line], vertical: bool) -> list[list[Line]]:
     """Group body lines into columns (horizontal text) or keep one block (vertical text)."""
-    if vertical or len(lines) < 4:
+    if vertical:
+        return _tiers(lines)
+    if len(lines) < 4:
         return [lines]
     width = max(ln.box[2] for ln in lines) - min(ln.box[0] for ln in lines)
     narrow = [ln for ln in lines if ln.w < width * 0.6]
@@ -211,6 +219,28 @@ def _columns(lines: list[Line], vertical: bool) -> list[list[Line]]:
     left = [ln for ln in lines if ln.box[2] <= cut or ln.w >= width * 0.6]
     right = [ln for ln in lines if ln not in left]
     return [left, right] if right else [left]
+
+
+def _tiers(lines: list[Line]) -> list[list[Line]]:
+    """Split vertical text into tiers (bands read top to bottom) at horizontal gaps that no
+    column crosses. Old magazines set vertical text in two or three tiers per page."""
+    if lines and all(ln.tier >= 0 for ln in lines):
+        return [[ln for ln in lines if ln.tier == t] for t in sorted({ln.tier for ln in lines})]
+    if len(lines) < 4:
+        return [lines]
+    size = sorted(ln.w for ln in lines)[len(lines) // 2]
+    spans = sorted((ln.box[1], ln.box[3]) for ln in lines)
+    reach = spans[0][1]
+    cuts = []
+    for y0, y1 in spans[1:]:
+        if y0 - reach > size * 0.8:
+            cuts.append((reach + y0) / 2)
+        reach = max(reach, y1)
+    bands: list[list[Line]] = [[] for _ in range(len(cuts) + 1)]
+    for ln in lines:
+        middle = (ln.box[1] + ln.box[3]) / 2
+        bands[sum(middle > c for c in cuts)].append(ln)
+    return [band for band in bands if band]
 
 
 def merge_fragments(lines: list[Line], vertical: bool) -> list[Line]:
@@ -235,6 +265,7 @@ def merge_fragments(lines: list[Line], vertical: bool) -> list[Line]:
              max(ln.box[2] for ln in group), max(ln.box[3] for ln in group)),
             sum(ln.conf * len(ln.text) for ln in group) / chars,
             group[0].role,
+            group[0].tier,
         ))
     return merged
 
@@ -320,11 +351,63 @@ def ocr_easy(image_path: Path) -> list[Line]:
 
 
 def ocr_tesseract(image_path: Path, vertical: bool | None = None) -> list[Line]:
-    """Tesseract 5 with chi_tra or chi_tra_vert. With vertical=None, run both and keep the one
-    that reads more characters with confidence (Tesseract cannot tell orientation by itself)."""
+    """Tesseract 5 with chi_tra or chi_tra_vert; orientation from image_is_vertical when not given.
+    Vertical pages are cut into tiers first: Tesseract otherwise joins a column of the top tier
+    to the column below it and reads the two tiers as one."""
     if vertical is None:
         vertical = image_is_vertical(image_path)
-    return _tesseract(image_path, vertical)
+    if not vertical:
+        return _tesseract(image_path, False)
+    from PIL import Image
+
+    tiers = vertical_tiers(image_path)
+    if len(tiers) < 2:
+        return _tesseract(image_path, True)
+    lines = []
+    with Image.open(image_path) as img, tempfile.TemporaryDirectory() as tmp:
+        for k, (y0, y1) in enumerate(tiers):
+            crop = Path(tmp) / f"tier{k}.png"
+            img.crop((0, y0, img.width, y1)).save(crop)
+            for ln in _tesseract(crop, True):
+                x0, b0, x1, b1 = ln.box
+                lines.append(Line(ln.text, (x0, b0 + y0, x1, b1 + y0), ln.conf, tier=k))
+    return lines
+
+
+def vertical_tiers(image_path: Path) -> list[tuple[int, int]]:
+    """Top-to-bottom bands of a vertical page, cut at blank rows that run across the page."""
+    from PIL import Image
+
+    with Image.open(image_path) as img:
+        width, height = img.size
+        ink = _ink_rows(img)
+    gap = max(4, int(height * 0.012))
+    cuts, run = [], 0
+    for y, share in enumerate(ink):
+        if share <= 0.002:
+            run += 1
+            continue
+        if run >= gap and y - run > 0:
+            cuts.append(y - run // 2)
+        run = 0
+    edges = [0, *cuts, height]
+    return [(a, b) for a, b in zip(edges, edges[1:]) if b - a > gap]
+
+
+def _ink_rows(img) -> list[float]:
+    """Share of inked pixels in each row, with the same page-relative threshold as image_is_vertical."""
+    gray = img.convert("L")
+    hist, total, seen = gray.histogram(), gray.width * gray.height, 0
+    dark = paper = None
+    for level, count in enumerate(hist):
+        seen += count
+        if dark is None and seen >= total * 0.005:
+            dark = level
+        if paper is None and seen >= total * 0.5:
+            paper = level
+    cut = paper - 0.4 * (paper - dark)
+    data, width = gray.tobytes(), gray.width
+    return [sum(1 for v in data[y * width:(y + 1) * width] if v < cut) / width for y in range(gray.height)]
 
 
 def image_is_vertical(image_path: Path) -> bool:
@@ -363,9 +446,22 @@ def image_is_vertical(image_path: Path) -> bool:
     if not any(cols):
         return False
     left, right = cols.index(True), width - cols[::-1].index(True)
-    blank_rows = sum(sum(ink[y][left:right]) / max(1, right - left) <= 0.004 for y in range(top, bottom)) / span
-    blank_cols = sum(not cols[x] for x in range(left, right)) / max(1, right - left)
-    return blank_cols > blank_rows
+    # Vote band by band: a strip of music, a photo or a caption in one part of the page
+    # must not outvote the text everywhere else (the 1976 靈友 pages have a music staff
+    # along the bottom of every page).
+    votes = 0
+    bands = max(1, min(6, span // 40))
+    for k in range(bands):
+        b0, b1 = top + span * k // bands, top + span * (k + 1) // bands
+        inked_cols = [x for x in range(left, right)
+                      if sum(ink[y][x] for y in range(b0, b1)) / max(1, b1 - b0) > 0.004]
+        if len(inked_cols) < (right - left) * 0.2:
+            continue
+        l, r = inked_cols[0], inked_cols[-1] + 1
+        blank_rows = sum(sum(ink[y][l:r]) / max(1, r - l) <= 0.004 for y in range(b0, b1)) / max(1, b1 - b0)
+        blank_cols = 1 - len(inked_cols) / max(1, r - l)
+        votes += 1 if blank_cols > blank_rows else -1
+    return votes > 0
 
 
 def _tesseract(image_path: Path, vertical: bool) -> list[Line]:
@@ -484,6 +580,28 @@ def _render_pages(path: Path, work: Path) -> list[tuple[int, Path, object | None
 
 
 MIN_WIDTH = 2000  # about 250 dpi for an A4 page; smaller scans are upscaled before OCR
+SPECKLE_MAX = 0.05  # isolated dark pixels per dark pixel before a median filter runs
+
+
+def _speckle_share(img) -> float:
+    """Share of dark pixels with no dark neighbour: scanner salt-and-pepper noise, not strokes.
+    Real 靈友 scans measure 0 to 0.6%; the synthetic noisy page measures 23%."""
+    from PIL import ImageChops, ImageFilter
+
+    gray = img.convert("L")
+    hist, total, seen = gray.histogram(), gray.width * gray.height, 0
+    dark = paper = None
+    for level, count in enumerate(hist):
+        seen += count
+        if dark is None and seen >= total * 0.005:
+            dark = level
+        if paper is None and seen >= total * 0.5:
+            paper = level
+    cut = paper - 0.4 * (paper - dark)
+    ink = gray.point(lambda v: 255 if v < cut else 0)
+    neighbours = ink.filter(ImageFilter.Kernel((3, 3), [1, 1, 1, 1, 0, 1, 1, 1, 1], scale=1))
+    alone = ImageChops.multiply(ink, ImageChops.invert(neighbours))
+    return alone.histogram()[255] / max(1, ink.histogram()[255])
 
 
 def _prepare_image(path: Path, work: Path) -> Path:
@@ -492,12 +610,13 @@ def _prepare_image(path: Path, work: Path) -> Path:
 
     with Image.open(path) as img:
         img = ImageOps.exif_transpose(img).convert("L")
-        if img.width < MIN_WIDTH:
-            # Low-resolution scans are usually noisy: a 3x3 median removes speckle before the
-            # upscale (Lanczos alone sharpens the noise and broke Tesseract on the test scan).
+        if _speckle_share(img) > SPECKLE_MAX:  # measured before upscaling, while specks are single pixels
             img = img.filter(ImageFilter.MedianFilter(3))
-            factor = MIN_WIDTH / img.width
-            img = img.resize((MIN_WIDTH, round(img.height * factor)), Image.BICUBIC)
+        if img.width < MIN_WIDTH:
+            # Small scans: Lanczos upscale keeps thin CJK strokes. A median filter on every page
+            # erased strokes on the real 120 dpi 靈友 scans, so it now runs only on speckled pages.
+            factor = max(3.0, MIN_WIDTH / img.width) if img.width < MIN_WIDTH / 2 else MIN_WIDTH / img.width
+            img = img.resize((round(img.width * factor), round(img.height * factor)), Image.LANCZOS)
         img = ImageOps.autocontrast(img, cutoff=(0, 2))  # whiten yellowed paper; never clip ink (it thickens strokes)
         out = work / f"{path.stem}-prepared.png"
         img.save(out)

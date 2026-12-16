@@ -1,6 +1,6 @@
 # Scanned PDF and JPG text extraction (靈友, MUY-49)
 
-Findings and runbook for extracting testimony text verbatim from scanned magazine pages. Measured on 2026-12-12 with synthetic pages only: the 靈友 PDFs (canaan.org.tw, Dropbox) were not reachable from the work environment, so **no real page has been measured yet**.
+Findings and runbook for extracting testimony text verbatim from scanned magazine pages. Measured on 2026-12-12 with synthetic pages, and on 2026-12-16 with five real 靈友 articles from issues 110 (1976), 307 and 311 (see [Real 靈友 articles](#real-靈友-articles)).
 
 ## Recommendation
 
@@ -45,6 +45,29 @@ Each page holds about 130 random characters from the Big5 common-character range
 
 Claude read the vertical page in the correct order. Its errors were look-alike rare characters (伕→佚, 簣→簀, 擂→播). Cropping and enlarging the text block cut its degraded-page error by more than half, so the pipeline should send crops, not whole pages. These Claude numbers come from this session's model reading the images. The API pipeline is not built yet, so treat them as indicative.
 
+### Real 靈友 articles
+
+Five articles, 4,391 characters in all, scored against reference transcriptions made by reading 2–4× enlarged crops of each page (Claude, in-session). The references still need a person's spot-check before they count as ground truth. Full text stays in `pipeline/work/ly/` (gitignored). The scans embedded in these PDFs are only about 120 dpi (roughly 700×1000 px a page).
+
+| Article | Layout | Characters | Tesseract CER | Exact match | Differences | Covered by a flag | Text flagged |
+|---|---|---|---|---|---|---|---|
+| 311 p25 | horizontal, stylized title, 2 photos | 394 | 26.4% | no | 15 | 15 | 50% |
+| 311 p26 | horizontal | 515 | 6.1% | no | 16 | 16 | 45% |
+| 307 p4–6 | horizontal, 3 pages | 1,989 | 4.4% | no | 71 | 71 | 46% |
+| 110 p18 | vertical, 2 tiers, photo, music strip | 810 | 10.0% | no | 53 | 52 | 58% |
+| 110 p24 | vertical, 2 tiers, photo, music strip | 683 | 16.1% | no | 56 | 56 | 62% |
+
+What this means:
+
+- **OCR alone reaches 100% on none of the five.** Even the best page has about one wrong character in 20.
+- **The flags catch almost every error** (210 of 211), but they cover about half of all text, so "check only the flagged spans" saves little. A person or a second reader has to read the whole article against the image.
+- **The 311 p25 score is mostly layout:** the stylized bubble title is missed and the photo of a chat screenshot is read as body text. The body text itself is about 3% CER, and most of that is `，` read as `.`.
+- **Typical misreads** are look-alike characters (毒→壽, 輔→韓, 婿→嫣, 禱→稿/薦, 眞→真) and old variant forms (眞, 卽, 偸, 却, 着, 爲). The 1976 issue prints these old forms, and verbatim text must keep them.
+- **Source typos stay.** 311 p25 prints 末來 where 未來 is meant; the reference keeps 末來.
+- **Article boundaries were simpler than the catalog suggested:** both 1976 articles fit on one page, and the facing pages hold other writers' pieces.
+- **One article needs a person's review for content:** 110 p24 describes a family member's long-term illness. It is not crisis text, but it is a third party's health detail.
+- **Before the fixes below,** the two vertical 1976 pages scored 92–94% CER: the music strip made them look horizontal, and Tesseract joined each top-tier column to the column under it.
+
 ### Error types that matter for verbatim text
 
 - PP-OCRv4 `ch` changes Traditional characters to Simplified (特別→特别, 沒→没) and changes **祂→他**. It drops characters missing from its dictionary (詞, 禱, 麼) and reads ，as ’. **Its mean confidence was 0.93 to 0.95 on pages with 13 to 18% CER**, so its confidence cannot gate review. Do not use the bundled v4 `ch` model for this source.
@@ -54,11 +77,12 @@ Claude read the vertical page in the correct order. Its errors were look-alike r
 
 ### Layout handling (`scanned_text.assemble`)
 
-- **Orientation** comes from the page image. Horizontal text leaves blank rows between lines and vertical text leaves blank columns. It was correct on all 10 test pages. Choosing by OCR confidence was wrong on two of them.
+- **Orientation** comes from the page image. Horizontal text leaves blank rows between lines and vertical text leaves blank columns. The page votes band by band, so a strip of music or a photo in one band cannot outvote the text. It was correct on all 10 synthetic pages and all 9 real pages. Choosing by OCR confidence was wrong on two of them.
+- **Vertical tiers:** a vertical page is cut into tiers at blank rows that run across the page, and each tier is read on its own, top tier first. Tesseract otherwise reads a column of the top tier and the column beneath it as one line.
 - **Columns** are split at the widest vertical gap. Horizontal columns are read left to right, vertical columns right to left. Pieces of one printed line or column are joined back together.
 - **Paragraphs** start at an indent or after a short line. Line breaks inside a paragraph are joined without spaces.
-- **Set aside, never lost:** running headers and footers (top and bottom 8% of the page), page numbers (Arabic or Chinese numerals) and short, small-type lines that look like captions (圖, 照片, 攝). They are listed in the packet and the preview, outside `body`.
-- **Low-resolution scans** under about 250 dpi get a 3×3 median filter, then an upscale to 2000 px wide. That took the degraded page from 26% to 1.9% CER with Tesseract. Paper is whitened with autocontrast, and ink is never clipped, because clipping made strokes bold and broke Tesseract.
+- **Set aside, never lost:** running headers and footers (short lines in the top and bottom 8% of the page; a full body line or a large title there stays in the body), page numbers (Arabic or Chinese numerals) and short, small-type lines that look like captions (圖, 照片, 攝). They are listed in the packet and the preview, outside `body`.
+- **Low-resolution scans** under about 250 dpi are upscaled to 2000 px wide (at least 3×) with Lanczos. A 3×3 median filter runs only on speckled pages (more than 5% of dark pixels with no dark neighbour): it took the synthetic noisy page from 26% to 1.9% CER, but on the clean 120 dpi 靈友 scans it erased thin strokes. Paper is whitened with autocontrast, and ink is never clipped, because clipping made strokes bold and broke Tesseract.
 
 ## Confidence and review flags
 
@@ -114,7 +138,9 @@ python -m pipeline.scanned_text pipeline/work/pdfs/*.pdf --engines tesseract,pad
 
 ## Not done yet
 
-- **Real 靈友 pages.** Download needs `www.canaan.org.tw`, `www.dropbox.com` and `dl.dropboxusercontent.com` on the environment's allow list, or files saved by a person. After that, hand-check 5 to 10 pages (recent, old scan, vertical, two columns) and rerun the numbers.
+- **Reaching 100% on real pages.** OCR gets none of the five articles exact. The path that does is a full read against enlarged crops (a person, or Claude as second reader), with every OCR disagreement checked on the image and a person's spot-check at the end. A few characters still need that check: 卽 or 即 in 110 p18, and the old variant forms in general.
+- **Photos and decorative titles.** Text found inside photos (311 p25) lands in the body, and bubble-lettered titles are missed. Detecting picture regions and setting their text aside is the next layout fix.
+- **`，` read as `.`** on the 311 pages. Fixing it in post-processing would change characters, so it stays a review item.
 - **PP-OCRv5** on Colab or a Mac, where its model hosts are reachable. Add it as an engine and compare it with Tesseract on the same pages.
 - **Claude reader in code.** It needs a decision on paying for it and on key handling. It would send crops, ask for an exact transcription with uncertain characters marked, and feed `uncertain_spans`, never `body`.
 - **Article boundaries.** The packet works per page. Joining pages into an article, and catching the overlapping PDFs Samuel found in issue 301 (pages 19 and 20), still belongs to MUY-49's boundary step.
