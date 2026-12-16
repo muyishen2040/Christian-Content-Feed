@@ -8,3 +8,4 @@ pillow==13.0.0
 # "ch" model mis-reads Traditional Chinese; see docs/scanned-text-extraction.md before relying on it.
 rapidocr_onnxruntime==1.3.24
 rapidocr==3.10.1          # bundles PP-OCRv6 det/rec models in the wheel (no model download); engine "ppocr6"
+opencc-python-reimplemented==0.1.7  # Simplified-only character check when merging readers

@@ -55,6 +55,8 @@ TEXT_LAYER_MIN_CJK = 20
 
 _CJK = re.compile(r"[㐀-䶿一-鿿豈-﫿\U00020000-\U0002ffff]")
 _PAGE_NO = re.compile(r"^[\s\-–—·•]*(?:\d{1,4}|[一二三四五六七八九十百〇零]{1,4})[\s\-–—·•]*$")
+# ‧劉琴‧ : author name set between dots; an engine may split it into ‧劉 and 琴‧
+_BYLINE = re.compile(r"^(?:[·‧•．]\s*\S{2,4}\s*[·‧•．]|[·‧•．]\s*\S{1,3}|\S{1,3}\s*[·‧•．])$")
 _CAPTION = re.compile(r"^[\s(（【]*(?:圖|照片|相片|攝|插圖|圖片|Photo)")
 _VERTICAL_FORMS = {
     "﹁": "「", "﹂": "」", "﹃": "『", "﹄": "』", "︐": "，", "︒": "。", "︑": "、", "︰": "：",
@@ -181,7 +183,9 @@ def classify_margins(lines: list[Line], width: float, height: float, vertical: b
         text = ln.text.strip()
         cy = (ln.box[1] + ln.box[3]) / 2
         size = ln.w if vertical else ln.h
-        if _PAGE_NO.match(text) and (cy < top or cy > bottom or len(text) <= 3 and size < char_size * 0.95):
+        if _BYLINE.match(text):
+            ln.role = "byline"
+        elif _PAGE_NO.match(text) and (cy < top or cy > bottom or len(text) <= 3 and size < char_size * 0.95):
             ln.role = "page_number"
         # A running header or footer is short: a full body line in the margin band stays in the
         # body, and so does a large title at the top (both happened on 靈友 307). Large marks at
@@ -317,6 +321,152 @@ def assemble(lines: list[Line], width: float, height: float,
         columns.sort(key=lambda col: min(ln.box[0] for ln in col))
     paragraphs = [p for col in columns for p in _paragraphs(col, vertical)]
     return "\n\n".join(paragraphs), vertical, len(columns), aside
+
+
+# ---------------------------------------------------------------------------- merging two readers
+
+_PUNCT = set("，。；：、！？「」『』（）〈〉《》…—,.;:!?()")
+_HAN = r"[\u3400-\u9fff\uf900-\ufaff]"
+
+
+def _is_punct(text: str) -> bool:
+    return bool(text) and all(ch in _PUNCT for ch in text)
+
+
+# Old printed forms that Taiwan type used (seen in 靈友 1976) but that conversion tables list as
+# Simplified. They are never "corrected".
+_OLD_FORMS = set("却册")
+_simplified: dict[str, list[str]] = {}
+
+
+def _simplified_only(ch: str) -> list[str]:
+    """Traditional forms of a character that exists only in Simplified Chinese, else []. Uses the
+    OpenCC character tables (opencc-python-reimplemented); without them nothing is replaced."""
+    if not _simplified:
+        try:
+            import opencc  # optional dependency
+        except ImportError:
+            _simplified["-"] = []
+            return []
+        folder = Path(opencc.__file__).parent / "dictionary"
+        st, ts = {}, set()
+        for line in (folder / "STCharacters.txt").read_text("utf-8").splitlines():
+            key, values = line.split("\t")
+            st[key] = values.split()
+        for line in (folder / "TSCharacters.txt").read_text("utf-8").splitlines():
+            ts.add(line.split("\t")[0])
+        for key, values in st.items():
+            if len(key) == 1 and key not in values and key not in ts and key not in _OLD_FORMS:
+                _simplified[key] = values
+    return _simplified.get(ch, [])
+
+
+def merge_text(primary: str, secondary: str) -> str:
+    """Merge two readings of one line or column. PP-OCRv6 (primary) reads characters best; Tesseract
+    (secondary) sees punctuation that PP-OCRv6 drops. Each rule was found on the real 靈友 pages:
+
+    - a middle dot that the secondary reader does not also see as a middle dot is this type's comma
+    - punctuation only the secondary reader saw is added
+    - dots where vertical text has ； or ： take the secondary reader's mark; six or more are an ellipsis
+    - a Simplified-only character can't be in a Taiwan print: when the secondary reader has its
+      Traditional form, take that
+    Everything else keeps the primary reading."""
+    out = []
+    for op, i1, i2, j1, j2 in SequenceMatcher(None, primary, secondary, autojunk=False).get_opcodes():
+        a, b = primary[i1:i2], secondary[j1:j2]
+        if op == "equal":
+            out.append(a)
+        elif "·" in a and "·" not in b:
+            # This type's comma, which PP-OCRv6 reads as ·. A real middle dot (馬丁·路德) is read as
+            # · by both readers and stays.
+            out.append(a.replace("·", "，"))
+        elif op == "insert" and _is_punct(b):
+            out.append(_fullwidth(b))
+        elif a and a.strip(".…") == "" and len(a) >= 6:
+            out.append("……")
+        elif a and a.strip(".…") == "" and _is_punct(b):
+            out.append(_fullwidth(b))
+        elif op == "replace" and len(a) == len(b) and all(y in _simplified_only(x) for x, y in zip(a, b)):
+            out.append(b)
+        else:
+            out.append(a)
+    merged = "".join(out)
+    # A lone Latin o between Chinese characters (or at the end) is a 。 PP-OCRv6 read as a letter.
+    return re.sub(f"(?<={_HAN})[oO](?={_HAN}|$)", "。", merged)
+
+
+def _fullwidth(text: str) -> str:
+    return text.translate(str.maketrans(",.;:!?()", "，。；：！？（）"))
+
+
+def merge_lines(primary: list[Line], secondary: list[Line], vertical: bool) -> None:
+    """Pair each primary line (or vertical column) with the secondary lines lying on it and merge
+    the two readings in place. Pairing line by line keeps the alignment short and reliable."""
+    for ln in primary:
+        x0, y0, x1, y1 = ln.box
+        if vertical:
+            match = [o for o in secondary if (o.tier == ln.tier or o.tier < 0 or ln.tier < 0)
+                     and x0 <= (o.box[0] + o.box[2]) / 2 <= x1 and o.box[3] > y0 - ln.w and o.box[1] < y1 + ln.w]
+            match.sort(key=lambda o: o.box[1])
+        else:
+            match = [o for o in secondary if y0 <= (o.box[1] + o.box[3]) / 2 <= y1
+                     and o.box[2] > x0 - ln.h and o.box[0] < x1 + ln.h]
+            match.sort(key=lambda o: o.box[0])
+        if match and not _BYLINE.match(ln.text.strip()):
+            ln.text = merge_text(ln.text, "".join(o.text for o in match))
+        if ln.text.strip() in ("o", "O"):
+            ln.text = "。"  # a column holding only the closing 。, read as a letter
+
+
+def mark_pictures(lines: list[Line], image: Path) -> None:
+    """Set aside text read inside a photo or screenshot (the chat screenshot on 靈友 311 p25).
+    Such text is smaller than the body text and sits on grey or coloured ground. Small lines that
+    lie in the same area as those (timestamps in the screenshot) go with them."""
+    from PIL import Image
+
+    heights = sorted(ln.h for ln in lines)
+    if len(heights) < 4:
+        return
+    body_h = heights[int(len(heights) * 0.75)]
+    small = [ln for ln in lines if ln.h < body_h * 0.8 and ln.role == "body"]
+    if not small:
+        return
+    with Image.open(image) as img:
+        gray = img.convert("L")
+        seeds = []
+        for ln in small:
+            crop = gray.crop(tuple(int(v) for v in ln.box))
+            hist = crop.histogram()
+            if sum(hist[71:190]) / max(1, crop.width * crop.height) > 0.22:
+                seeds.append(ln)
+    if not seeds:
+        return
+    x0 = min(ln.box[0] for ln in seeds) - body_h
+    y0 = min(ln.box[1] for ln in seeds) - body_h
+    x1 = max(ln.box[2] for ln in seeds) + body_h
+    y1 = max(ln.box[3] for ln in seeds) + body_h
+    for ln in small:
+        if ln in seeds or (x0 <= ln.box[0] and ln.box[2] <= x1 and y0 <= ln.box[1] and ln.box[3] <= y1):
+            ln.role = "picture"
+
+
+def mark_decoration(lines: list[Line], image: Path) -> None:
+    """A tier crossed by several ruled lines (the music staff printed under every 1976 page) is
+    decoration, not text."""
+    from PIL import Image
+
+    with Image.open(image) as img:
+        gray = img.convert("L")
+        width = gray.width
+        data = gray.tobytes()
+    for tier in {ln.tier for ln in lines if ln.tier >= 0}:
+        group = [ln for ln in lines if ln.tier == tier]
+        y0, y1 = int(min(ln.box[1] for ln in group)), int(max(ln.box[3] for ln in group))
+        ruled = sum(1 for y in range(max(0, y0), y1)
+                    if sum(1 for v in data[y * width:(y + 1) * width] if v < 128) > width * 0.6)
+        if ruled >= 3:
+            for ln in group:
+                ln.role = "decoration"
 
 
 # ---------------------------------------------------------------------------- engines
@@ -670,6 +820,13 @@ def extract_page(image: Path, pdf_page, label: str, number: int, engines: list[s
             return result
     vertical = image_is_vertical(image)
     primary = _run(engines[0], image, vertical)
+    secondary = _run(engines[1], image, vertical) if len(engines) > 1 else None
+    if secondary is not None and engines[0] == "ppocr6":
+        merge_lines(primary, secondary, vertical)
+    if vertical:
+        mark_decoration(primary, image)
+    else:
+        mark_pictures(primary, image)
     body, vertical, columns, aside = assemble(primary, width, height, vertical)
     confidence, low = score(primary)
     result = PageResult(
@@ -677,8 +834,7 @@ def extract_page(image: Path, pdf_page, label: str, number: int, engines: list[s
         [{"text": ln.text, "conf": round(ln.conf, 3)} for ln in low],
         [{"role": ln.role, "text": ln.text} for ln in aside],
     )
-    if len(engines) > 1:
-        secondary = _run(engines[1], image, vertical)
+    if secondary is not None:
         other, *_ = assemble(secondary, width, height, vertical)
         result.agreement = round(1 - cer(body, other), 4)
         result.uncertain_spans = disagreements(body, other)
@@ -749,7 +905,7 @@ def main(argv: list[str] | None = None) -> int:
     cli.add_argument("files", nargs="+", type=Path, help="PDF, JPG or PNG files saved locally")
     cli.add_argument("--out", required=True, type=Path, help="packet JSON under pipeline/work/")
     cli.add_argument("--preview", type=Path, help="also write a private HTML review page")
-    cli.add_argument("--engines", default="tesseract,paddle", help="primary[,secondary]; tesseract measured best of the local engines")
+    cli.add_argument("--engines", default="ppocr6,tesseract", help="primary[,secondary]; PP-OCRv6 reads characters best, Tesseract adds the punctuation it drops")
     cli.add_argument("--sources", type=Path, help="JSON map of file name to original source URL")
     args = cli.parse_args(argv)
     try:

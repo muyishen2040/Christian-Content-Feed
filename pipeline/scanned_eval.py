@@ -1,7 +1,7 @@
 """Measure scanned-text extraction against the synthetic pages (character error rate, confidence, time).
 
     python -m pipeline.scanned_fixtures --out pipeline/work/scanned-fixtures
-    python -m pipeline.scanned_eval pipeline/work/scanned-fixtures --engines tesseract,paddle --ext png
+    python -m pipeline.scanned_eval pipeline/work/scanned-fixtures --engines ppocr6,tesseract --ext png
 
 Prints one JSON line per page. Only synthetic, fictional text is involved, so printing is safe.
 For real pages, hand-check a transcription and use `scanned_text.cer` the same way; never print
@@ -39,7 +39,7 @@ def evaluate(directory: Path, engines: list[str], ext: str) -> list[dict]:
 def main(argv: list[str] | None = None) -> int:
     cli = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     cli.add_argument("directory", type=Path)
-    cli.add_argument("--engines", default="tesseract,paddle")
+    cli.add_argument("--engines", default="ppocr6,tesseract")
     cli.add_argument("--ext", default="png", choices=["png", "jpg", "scan.pdf"])
     args = cli.parse_args(argv)
     for row in evaluate(args.directory, args.engines.split(","), args.ext):

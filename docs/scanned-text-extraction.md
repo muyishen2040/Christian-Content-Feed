@@ -5,13 +5,40 @@ Findings and runbook for extracting testimony text verbatim from scanned magazin
 ## Recommendation
 
 1. **Use the PDF text layer when a page has one.** It is exact. `scanned_text.text_layer_usable` rejects empty or garbage layers.
-2. **For scanned pages, use two independent readers and let a person settle every place where they differ.**
-   - Primary, local and free: PaddleOCR **PP-OCRv5** (Samuel's MUY-49 choice; it has Traditional Chinese). Its models could not be downloaded here, so it still needs measuring on a Mac or Colab. Until then, Tesseract `chi_tra` with the `tessdata_best` model is the measured local engine.
-   - Second reader: Claude vision on enlarged crops of the text block. It was the most accurate reader on degraded and vertical pages in a blind test (below). It is a second opinion only. Its text never replaces `body` unasked, because a language model can quietly turn a rare character into a common one.
-3. **`body` is the primary reader's characters, unchanged.** OCR misreads stay in `body` until a person fixes them against the page image. Corrections go in `processed_body` later, never in `body`.
-4. **Every scanned page goes to a person.** `ready` only means "no OCR warnings". Crisis-adjacent or excluded-source text is `held`, and rights stay `pending`.
+2. **For scanned pages, read with two local engines and merge them automatically** (`--engines ppocr6,tesseract`, the default).
+   - **PP-OCRv6** reads the characters. It ships inside the official `rapidocr` 3.10 wheel, so it runs locally with no model download and no paid API.
+   - **Tesseract** (`chi_tra` / `chi_tra_vert`, `tessdata_best`) is the second reader. It is worse on characters but sees the punctuation PP-OCRv6 drops.
+   - `merge_text` pairs the two readings line by line (column by column on vertical pages) and settles differences with fixed rules, listed in [Merging two readers](#merging-two-readers).
+3. **What stays with a person** is publishing, not transcription: rights stay `pending`, crisis-adjacent or excluded-source text is `held`, and the uncertain spans (where the two readers still differ) are listed in the packet.
 
-Whether to pay for the Claude second reader is Daniel's and Samuel's call. MUY-49 asks to avoid a mandatory paid API (see [Cost and speed](#cost-and-speed)).
+## Merging two readers
+
+Measured on 2026-12-16 on the same five real 靈友 articles as below, against reference transcriptions. Bylines (‧name‧) are set aside, and are scored apart.
+
+| Article | Characters | Tesseract alone | PP-OCRv6 alone | Merged | Differences left |
+|---|---|---|---|---|---|
+| 311 p25 | 394 | 26% | 28% (photo text) | 0.5% | 2: the printed typo 末來 read as 未來 |
+| 311 p26 | 515 | 6.1% | 2.3% | **0%, exact** | 0 |
+| 307 p4–6 | 1,989 | 4.4% | 1.5% | **0%, exact** | 0 |
+| 110 p18 (1976, vertical) | 809 | 10% | 8.5% | 2.0% | 16: 8 are 敎 against my 教, the rest vertical punctuation and one dropped character |
+| 110 p24 (1976, vertical) | 680 | 16% | 8.3% | 2.7% | 8: vertical ；：, an ellipsis, a dash, one dropped character |
+
+Rules, each found on these pages:
+
+- PP-OCRv6 reads this type's comma as `·`. A `·` that Tesseract does not also read as `·` becomes `，` (a real middle dot, as in 馬丁·路德, is read by both and stays).
+- Punctuation only Tesseract saw is added. On vertical pages this restores most of the marks PP-OCRv6 drops.
+- Dots where vertical text has `；` or `：` take Tesseract's mark; six or more dots are an ellipsis `……`.
+- A Simplified-only character (随) can't be in a Taiwan print. When Tesseract has its Traditional form (隨), that is used. Old printed forms such as 却 and 册, which conversion tables list as Simplified, are never changed (OpenCC character tables, `opencc-python-reimplemented`).
+- A lone `o` among Chinese characters is a `。`.
+- Layout: a tier crossed by ruled lines (the 1976 music strip) is decoration; small text on grey or coloured ground is text inside a picture; ‧name‧ is a byline. All three are set aside, not dropped.
+
+What the readers taught about the reference text: PP-OCRv6 was right where my transcription was wrong (却, 册, and a comma at the top of a column). It reads the 1976 type's old forms (敎, 値, 尙), which 120 dpi scans cannot settle by eye, so the 1976 scores are shown both strict and with old and new forms counted as the same.
+
+Still open:
+
+- **末 vs 未** on 311 p25. PP-OCRv6 reads 未 even on a crop of the single character, Tesseract reads 末. Neither re-reading a crop nor drawing both candidates in Noto fonts and matching them (tried, wrong on 大/太) settled it. It is left as an uncertain span.
+- **Vertical punctuation both readers miss** (about 1% of the 1976 text). The fixed character grid of 1976 type can find these: every column has a known number of cells, so a column whose text is shorter than its cells is missing marks. A prototype raised one page from 8.5% to 6.1% before the merge, and is not in the pipeline yet.
+- PP-OCRv6 is worse than Tesseract on the synthetic salt-and-pepper page (17% against 1.9%). Real 靈友 scans are clean, but a noisy source should be checked before trusting the default.
 
 ## Accuracy
 
@@ -120,10 +147,10 @@ export TESSDATA_PREFIX_BEST=/path/to/tessdata_best  # optional, more accurate mo
 
 # Synthetic check (safe to print: fictional text only)
 python -m pipeline.scanned_fixtures --out pipeline/work/scanned-fixtures
-python -m pipeline.scanned_eval pipeline/work/scanned-fixtures --engines tesseract,paddle
+python -m pipeline.scanned_eval pipeline/work/scanned-fixtures --engines ppocr6,tesseract
 
 # Real files, saved locally and kept out of Git
-python -m pipeline.scanned_text pipeline/work/pdfs/*.pdf --engines tesseract,paddle \
+python -m pipeline.scanned_text pipeline/work/pdfs/*.pdf --engines ppocr6,tesseract \
   --sources pipeline/work/sources.json --out pipeline/work/scanned.json --preview pipeline/work/scanned.html
 ```
 

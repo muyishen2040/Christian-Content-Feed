@@ -141,6 +141,36 @@ def test_vertical_page_with_a_strip_along_the_bottom_is_still_vertical(tmp_path)
     assert len(tiers) == 3 and tiers[0][1] < 520 <= tiers[1][1]
 
 
+def test_merge_takes_characters_from_primary_and_punctuation_from_secondary():
+    # PP-OCRv6 reads this type's comma as a middle dot and drops vertical punctuation.
+    assert st.merge_text("無法開放學生前來·也在期間", "無法開故學生前來.也在其間") == "無法開放學生前來，也在期間"
+    assert st.merge_text("我的禱告回顧往昔", "我的薦告。回顧往昔") == "我的禱告。回顧往昔"
+    assert st.merge_text("回家...但後來", "同家；但後來") == "回家；但後來"
+    assert st.merge_text("若非......在最近", "若非:;:在最近") == "若非……在最近"
+    assert st.merge_text("(Pandemic)·從零星", "(Pandemic).從零星") == "(Pandemic)，從零星"
+    assert st.merge_text("馬丁·路德", "馬丁·路德") == "馬丁·路德"
+    assert st.merge_text("更愛我們的神o", "更愛我們的禪") == "更愛我們的神。"
+
+
+def test_merge_replaces_a_simplified_only_character_but_keeps_variant_forms():
+    assert st.merge_text("疫情随時序", "疫情隨時序") == "疫情隨時序"
+    # 敎 and 却 are old Traditional forms printed in 1976: both are Big5, so the primary reading stays.
+    assert st.merge_text("上敎堂却不知", "上教堂卻不知") == "上敎堂却不知"
+
+
+def test_merge_pairs_vertical_columns_by_position():
+    primary = [vline("我的禱告回顧往昔", 1000, 100), vline("從小我就很悲觀", 900, 100)]
+    secondary = [vline("我的薦告。回顧往昔", 1002, 100), vline("從小我就很悲觀，", 898, 100)]
+    st.merge_lines(primary, secondary, vertical=True)
+    assert [ln.text for ln in primary] == ["我的禱告。回顧往昔", "從小我就很悲觀，"]
+
+
+def test_byline_is_set_aside():
+    lines = [hline("‧劉琴‧", 2000, 900), hline("　　第一次上教堂是在初二，是一位同學帶我去的。", 220, 1000)]
+    st.classify_margins(lines, W, H, vertical=False)
+    assert [ln.role for ln in lines] == ["byline", "body"]
+
+
 def test_caption_is_set_aside_not_dropped():
     lines = [hline("第二次的機會", 220, 260, size=72),
              hline("圖：作者攝於退修會", 220, 1140, size=34)]
