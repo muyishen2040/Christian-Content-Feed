@@ -172,3 +172,25 @@ python -m pipeline.scanned_text pipeline/work/pdfs/*.pdf --engines ppocr6,tesser
 - **Claude reader in code.** It needs a decision on paying for it and on key handling. It would send crops, ask for an exact transcription with uncertain characters marked, and feed `uncertain_spans`, never `body`.
 - **Article boundaries.** The packet works per page. Joining pages into an article, and catching the overlapping PDFs Samuel found in issue 301 (pages 19 and 20), still belongs to MUY-49's boundary step.
 - **Writing to the database.** `testimony_text apply` accepts only luke54 and donghu drafts. Canaan drafts (`ly…` external IDs) need their own reviewed apply step.
+
+## Source of truth and held-out test (2026-12-17)
+
+Five reference articles were locked with the task owner's rulings. The references use standard
+Taiwan forms (敎偸値尙爲却册卽眞着衆羣 become 教偷值尚為卻冊即真著眾群) and fix printed typos
+(末來 to 未來, 的的 to 的, 坦城 to 坦誠). The pipeline's `body` keeps the text as read; the
+standard forms belong in `processed_body`. The reference texts stay out of Git.
+
+| Set | Articles | Exact |
+|---|---|---|
+| Tuning set (311 p25, p26; 307 p4–6; 110 p18, p24) | 5 | 5 |
+| Held-out, first run before any change | 5 | 0 (CER 1.2% to 8.4%) |
+| Held-out after the fixes below | 5 | 1 (311 p29); the rest 0.2% to 2.8% |
+
+The held-out articles are now tuned on too, so the next honest score needs a fresh set.
+
+Run with `TESSDATA_PREFIX_BEST` pointing at the tessdata_best models. With the default fast
+models the vertical punctuation recovery loses a few marks on the 1976 pages.
+
+What is still wrong: big decorative titles (one character dropped or misread), 器皿 read as 器目
+by both readers, a printed doubled 的, and on the 1976 vertical page dashes, 「」 and a few
+characters (祂 read as 神, 餵 as 饌, 敞 as 微).
