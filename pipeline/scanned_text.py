@@ -173,6 +173,16 @@ def is_vertical(lines: list[Line]) -> bool:
     return tall > 0.5 * sum(len(ln.text) for ln in multi)
 
 
+def _continues_text(line: Line, lines: list[Line], char_size: float) -> bool:
+    """A body-sized line right under a body line and starting at the same left edge is the last
+    line of the text, not a footer (the last line of 靈友 307 p10 fell in the bottom band)."""
+    if not 0.85 * char_size <= line.h <= 1.25 * char_size:
+        return False
+    return any(other is not line and abs(other.box[0] - line.box[0]) < char_size
+               and 0 <= line.box[1] - other.box[3] < 1.5 * char_size
+               and 0.85 * char_size <= other.h <= 1.25 * char_size for other in lines)
+
+
 def classify_margins(lines: list[Line], width: float, height: float, vertical: bool) -> None:
     """Mark running headers, footers, page numbers and captions. Body lines are left alone."""
     if not lines:
@@ -194,7 +204,7 @@ def classify_margins(lines: list[Line], width: float, height: float, vertical: b
             continue
         elif cy < top and not vertical:
             ln.role = "header"
-        elif cy > bottom:
+        elif cy > bottom and not (not vertical and _continues_text(ln, lines, char_size)):
             ln.role = "footer"
         elif size < char_size * 0.85 and len(text) <= 40 and (_CAPTION.match(text) or "攝" in text):
             ln.role = "caption"
@@ -315,11 +325,14 @@ def assemble(lines: list[Line], width: float, height: float,
         vertical = is_vertical(lines)
     classify_margins(lines, width, height, vertical)
     body = [ln for ln in lines if ln.role == "body"]
-    aside = [ln for ln in lines if ln.role != "body"]
+    titles = sorted((ln for ln in lines if ln.role == "title"), key=lambda ln: ln.box[1])
+    aside = [ln for ln in lines if ln.role not in ("body", "title")]
     columns = [col for col in _columns(body, vertical) if col]
     if not vertical:
         columns.sort(key=lambda col: min(ln.box[0] for ln in col))
     paragraphs = [p for col in columns for p in _paragraphs(col, vertical)]
+    if titles:
+        paragraphs.insert(0, "".join(ln.text.strip() for ln in titles))
     return "\n\n".join(paragraphs), vertical, len(columns), aside
 
 
@@ -372,6 +385,7 @@ def merge_text(primary: str, secondary: str) -> str:
     - a Simplified-only character can't be in a Taiwan print: when the secondary reader has its
       Traditional form, take that
     Everything else keeps the primary reading."""
+    primary = primary.replace("・", "·")  # katakana middle dot: the same comma glyph
     out = []
     for op, i1, i2, j1, j2 in SequenceMatcher(None, primary, secondary, autojunk=False).get_opcodes():
         a, b = primary[i1:i2], secondary[j1:j2]
@@ -393,9 +407,16 @@ def merge_text(primary: str, secondary: str) -> str:
             out.append(_fullwidth(b))
         elif op == "replace" and len(a) == len(b) and all(y in _simplified_only(x) for x, y in zip(a, b)):
             out.append(b)
+        elif (op == "replace" and len(b) == 1 and re.fullmatch(_HAN, b) and len(a) <= 3
+              and re.fullmatch(r"[A-Za-z\u2160-\u217f|]+", a)
+              and (i1 == 0 or re.fullmatch(_HAN, primary[i1 - 1]))):
+            out.append(b)  # a character read as Latin or Roman-numeral look-alikes (皿 as Ⅲ)
         else:
             out.append(a)
     merged = "".join(out).replace(GAP, "")  # unresolved gaps keep the shape guess after them
+    # A middle dot ending a line after a character is this type's comma: a name's middle dot
+    # does not end a line.
+    merged = re.sub(f"(?<={_HAN})·$", "，", merged)
     # A lone Latin o between Chinese characters (or at the end) is a 。 PP-OCRv6 read as a letter.
     return re.sub(f"(?<={_HAN})[oO](?={_HAN}|$)", "。", merged)
 
@@ -407,6 +428,7 @@ def _fullwidth(text: str) -> str:
 def merge_lines(primary: list[Line], secondary: list[Line], vertical: bool) -> None:
     """Pair each primary line (or vertical column) with the secondary lines lying on it and merge
     the two readings in place. Pairing line by line keeps the alignment short and reliable."""
+    dot_commas, unpaired = 0, []
     for ln in primary:
         x0, y0, x1, y1 = ln.box
         if vertical:
@@ -414,13 +436,43 @@ def merge_lines(primary: list[Line], secondary: list[Line], vertical: bool) -> N
                      and x0 <= (o.box[0] + o.box[2]) / 2 <= x1 and o.box[3] > y0 - ln.w and o.box[1] < y1 + ln.w]
             match.sort(key=lambda o: o.box[1])
         else:
-            match = [o for o in secondary if y0 <= (o.box[1] + o.box[3]) / 2 <= y1
+            # Overlap, not centre: Tesseract sometimes boxes a line together with photo text
+            # beside it, which moves the box centre off the line (靈友 307 p10).
+            match = [o for o in secondary
+                     if min(y1, o.box[3]) - max(y0, o.box[1]) > 0.6 * min(y1 - y0, o.box[3] - o.box[1])
                      and o.box[2] > x0 - ln.h and o.box[0] < x1 + ln.h]
             match.sort(key=lambda o: o.box[0])
         if match and not _BYLINE.match(ln.text.strip()):
+            before = len(re.findall("[·・]", ln.text))
             ln.text = merge_text(ln.text, "".join(o.text for o in match))
+            dot_commas += max(0, before - len(re.findall("[·・]", ln.text)))
+        elif not vertical:
+            unpaired.append(ln)
         if ln.text.strip() in ("o", "O"):
             ln.text = "。"  # a column holding only the closing 。, read as a letter
+    if dot_commas >= 2:
+        # The page's type prints its comma as a dot. A line the other reader missed (beside a
+        # photo on 靈友 307 p10) gets the same reading.
+        for ln in unpaired:
+            ln.text = re.sub(f"(?<={_HAN})[·・](?={_HAN}|$)", "，", ln.text)
+
+
+PHOTO_SPREAD = 25  # grey-level spread of the ground right above or below a line inside a photo
+
+
+def _ground_spread(gray, box) -> tuple[float, float]:
+    """Spread of grey levels in thin strips just above and below a line: plain or lightly
+    textured paper stays under about 20, a photo is well over."""
+    import numpy as np
+
+    x0, y0, x1, y1 = (int(v) for v in box)
+    h = y1 - y0
+    spreads = []
+    for a, b in ((y0 - int(0.3 * h), y0 - 2), (y1 + 2, y1 + int(0.3 * h))):
+        a, b = max(0, a), min(gray.height, b)
+        strip = np.asarray(gray.crop((x0, a, x1, b)), float) if b > a and x1 > x0 else np.zeros(0)
+        spreads.append(float(strip.std()) if strip.size else 0.0)
+    return spreads[0], spreads[1]
 
 
 def mark_pictures(lines: list[Line], image: Path) -> None:
@@ -434,25 +486,74 @@ def mark_pictures(lines: list[Line], image: Path) -> None:
         return
     body_h = heights[int(len(heights) * 0.75)]
     small = [ln for ln in lines if ln.h < body_h * 0.8 and ln.role == "body"]
-    if not small:
+    smaller = [ln for ln in lines if ln.h < body_h * 0.95 and ln.role == "body"]
+    if not smaller:
         return
     with Image.open(image) as img:
         gray = img.convert("L")
-        seeds = []
-        for ln in small:
+        seeds, screen = [], []
+        for ln in smaller:
             crop = gray.crop(tuple(int(v) for v in ln.box))
             hist = crop.histogram()
-            if sum(hist[71:190]) / max(1, crop.width * crop.height) > 0.22:
-                seeds.append(ln)
+            if ln in small and sum(hist[71:190]) / max(1, crop.width * crop.height) > 0.22:
+                screen.append(ln)
+            else:
+                above, below = _ground_spread(gray, ln.box)
+                # A sign inside a photo has photo above and below it; a caption is smaller type
+                # with a photo on one side (靈友 307 p10, p18, p19 and 311 p29).
+                if min(above, below) > PHOTO_SPREAD or (
+                        max(above, below) > 30 and ln.h < body_h * 0.9):
+                    seeds.append(ln)
+    if screen:
+        # Small text on grey ground is one screenshot: everything small in its area goes with it.
+        x0 = min(ln.box[0] for ln in screen) - body_h
+        y0 = min(ln.box[1] for ln in screen) - body_h
+        x1 = max(ln.box[2] for ln in screen) + body_h
+        y1 = max(ln.box[3] for ln in screen) + body_h
+        seeds += [ln for ln in small if ln in screen or (
+            x0 <= ln.box[0] and ln.box[2] <= x1 and y0 <= ln.box[1] and ln.box[3] <= y1)]
     if not seeds:
         return
-    x0 = min(ln.box[0] for ln in seeds) - body_h
-    y0 = min(ln.box[1] for ln in seeds) - body_h
-    x1 = max(ln.box[2] for ln in seeds) + body_h
-    y1 = max(ln.box[3] for ln in seeds) + body_h
-    for ln in small:
-        if ln in seeds or (x0 <= ln.box[0] and ln.box[2] <= x1 and y0 <= ln.box[1] and ln.box[3] <= y1):
-            ln.role = "picture"
+    for seed in seeds:
+        seed.role = "picture"
+    # Small lines next to picture text (timestamps in a screenshot, a phone number on a sign) go
+    # with it.
+    grown = True
+    while grown:
+        grown = False
+        for ln in small:
+            if ln.role != "picture" and any(
+                    s.box[0] - body_h <= ln.box[0] and ln.box[2] <= s.box[2] + body_h
+                    and s.box[1] - body_h <= ln.box[1] and ln.box[3] <= s.box[3] + body_h
+                    for s in seeds):
+                ln.role = "picture"
+                seeds.append(ln)
+                grown = True
+
+
+def mark_vertical_extras(lines: list[Line]) -> None:
+    """On a vertical page, a horizontal line is a title printed right to left, the old way of
+    writing a horizontal line (靈友 110 p25 prints it inside the photo), and a lone short column
+    of two to four characters away from the text is the writer's name."""
+    widths = sorted(ln.w for ln in lines if ln.h > ln.w)
+    if not widths:
+        return
+    col_w = widths[len(widths) // 2]
+    for ln in lines:
+        text = ln.text.strip()
+        if ln.role == "body" and ln.w > 2 * ln.h and len(text) >= 4:
+            ln.text = text[::-1]
+            ln.role = "title"
+    for ln in lines:
+        name = re.sub(r"[^\u3400-\u9fff]", "", ln.text)
+        if ln.role != "body" or not 2 <= len(name) <= 4 or len(ln.text.strip()) > len(name) + 2:
+            continue
+        near = [o for o in lines if o is not ln and o.role == "body" and o.h > o.w
+                and abs((o.box[0] + o.box[2]) / 2 - (ln.box[0] + ln.box[2]) / 2) < 2.5 * col_w
+                and o.box[1] < ln.box[3] + col_w and o.box[3] > ln.box[1] - col_w]
+        if not near:
+            ln.text = name
+            ln.role = "byline"
 
 
 def mark_decoration(lines: list[Line], image: Path) -> None:
@@ -836,6 +937,7 @@ def extract_page(image: Path, pdf_page, label: str, number: int, engines: list[s
         merge_lines(primary, secondary, vertical)
     if vertical:
         mark_decoration(primary, image)
+        mark_vertical_extras(primary)
     else:
         mark_pictures(primary, image)
     body, vertical, columns, aside = assemble(primary, width, height, vertical)

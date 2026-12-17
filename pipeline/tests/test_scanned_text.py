@@ -230,3 +230,31 @@ def test_preview_escapes_page_text():
     st.review_state(result, 10)
     page = st.preview(st.packet([result], {}), {})
     assert "<script>" not in page and "&lt;script&gt;" in page
+
+
+def test_merge_katakana_dot_and_line_end_dot_are_commas():
+    assert st.merge_text("科技發達・牧長", "科技發達牧長") == "科技發達，牧長"
+    assert st.merge_text("我們夫妻更是·", "我們夫妻更是·") == "我們夫妻更是，"
+
+
+def test_merge_takes_character_over_roman_numeral_lookalike():
+    assert st.merge_text("神合用的器Ⅲ。", "神合用的器皿。") == "神合用的器皿。"
+
+
+def test_last_text_line_in_bottom_band_stays_body():
+    lines = [Line(f"第{i}行的內容很長很長", (100, 100 + 70 * i, 900, 160 + 70 * i), 0.99) for i in range(13)]
+    lines.append(Line("心世界的機會，感謝主！", (100, 1010, 500, 1070), 0.99))
+    lines.append(Line("10", (40, 1110, 70, 1150), 0.99))
+    st.classify_margins(lines, 1000, 1160, vertical=False)
+    assert lines[-2].role == "body" and lines[-1].role == "page_number"
+
+
+def test_vertical_page_title_is_read_right_to_left_and_lone_name_is_byline():
+    cols = [Line("人從何處來人往何處去書本", (1800 - 70 * i, 100, 1860 - 70 * i, 1000), 0.99) for i in range(6)]
+    title = Line("我，救得定必人的洗受而信", (500, 200, 1300, 300), 0.99)
+    name = Line("廖碧玉，：", (1000, 700, 1060, 900), 0.99)
+    lines = cols + [title, name]
+    st.mark_vertical_extras(lines)
+    assert title.role == "title" and title.text == "信而受洗的人必定得救，我"
+    assert name.role == "byline" and name.text == "廖碧玉"
+    assert all(c.role == "body" for c in cols)
