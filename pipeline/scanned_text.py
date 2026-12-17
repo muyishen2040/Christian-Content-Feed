@@ -325,6 +325,7 @@ def assemble(lines: list[Line], width: float, height: float,
 
 # ---------------------------------------------------------------------------- merging two readers
 
+GAP = "\ue000"  # a cell the primary reader dropped (see vertical_cells); the shape guess follows it
 _PUNCT = set("，。；：、！？「」『』（）〈〉《》…—,.;:!?()")
 _HAN = r"[\u3400-\u9fff\uf900-\ufaff]"
 
@@ -376,13 +377,17 @@ def merge_text(primary: str, secondary: str) -> str:
         a, b = primary[i1:i2], secondary[j1:j2]
         if op == "equal":
             out.append(a)
+        elif a.count("…") >= 2 and _is_punct(a.replace(GAP, "")):
+            out.append("……")  # a vertical ellipsis spans two cells; the other reader sees dots as : ;
+        elif GAP in a and _is_punct(b):
+            out.append(_fullwidth(b))  # a dropped cell: the other reader saw which mark it is
         elif "·" in a and "·" not in b:
             # This type's comma, which PP-OCRv6 reads as ·. A real middle dot (馬丁·路德) is read as
             # · by both readers and stays.
             out.append(a.replace("·", "，"))
         elif op == "insert" and _is_punct(b):
             out.append(_fullwidth(b))
-        elif a and a.strip(".…") == "" and len(a) >= 6:
+        elif a and a.strip(".…") == "" and (len(a) >= 6 or a.count("…") >= 2):
             out.append("……")
         elif a and a.strip(".…") == "" and _is_punct(b):
             out.append(_fullwidth(b))
@@ -390,7 +395,7 @@ def merge_text(primary: str, secondary: str) -> str:
             out.append(b)
         else:
             out.append(a)
-    merged = "".join(out)
+    merged = "".join(out).replace(GAP, "")  # unresolved gaps keep the shape guess after them
     # A lone Latin o between Chinese characters (or at the end) is a 。 PP-OCRv6 read as a letter.
     return re.sub(f"(?<={_HAN})[oO](?={_HAN}|$)", "。", merged)
 
@@ -805,6 +810,12 @@ def _image_size(path: Path) -> tuple[int, int]:
 def _run(engine: str, image: Path, vertical: bool) -> list[Line]:
     if engine == "tesseract":
         return ocr_tesseract(image, vertical=vertical)
+    if engine == "ppocr6" and vertical:
+        try:
+            from pipeline import vertical_cells
+        except ImportError:  # run as a script from pipeline/
+            import vertical_cells
+        return by_tiers(lambda tier: vertical_cells.read_vertical_tier(tier, Line), image)
     return by_tiers(ENGINES[engine], image) if vertical else ENGINES[engine](image)
 
 
