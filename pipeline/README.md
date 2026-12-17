@@ -114,6 +114,10 @@ python -m pipeline.importers.donghu --out pipeline/work/batch.json
 - **Rows** are drafts with a placeholder excerpt and no topics. Add article summaries and confirm topic tags during editorial review.
 - If Python reports `CERTIFICATE_VERIFY_FAILED` on macOS, the python.org install is missing its CA bundle: run its `Install Certificates.command`, or set `SSL_CERT_FILE=/etc/ssl/cert.pem` for the run. Do not disable verification.
 
+## 靈友 PDF extraction with `canaan_pdf`
+
+`python -m pipeline.canaan_pdf` downloads 靈友 article PDFs, extracts text (embedded or OCR), splits article boundaries and sections, optionally adds language-model suggestions, and exports private review CSVs. Nothing is written to the database and every row stays pending. See [docs/canaan-pdf-extraction.md](../docs/canaan-pdf-extraction.md).
+
 ## Normalize, deduplicate and tag with `enrich.py`
 
 Runs between an importer and the loader. Input and output are the same batch shape, so `loader.py` accepts the output unchanged. Pure and deterministic (no network, database or clock); running it on its own output changes nothing.
