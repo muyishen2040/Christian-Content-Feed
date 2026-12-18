@@ -10,3 +10,4 @@ rapidocr_onnxruntime==1.3.24
 rapidocr==3.10.1          # bundles PP-OCRv6 det/rec models in the wheel (no model download); engine "ppocr6"
 opencc-python-reimplemented==0.1.7  # Simplified-only character check when merging readers
 scipy==1.18.1  # shape of punctuation marks in dropped vertical cells (vertical_cells.py)
+anthropic==2.22.0  # optional: --tiebreak sends only disputed lines to Claude (pipeline/tiebreak.py)

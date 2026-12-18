@@ -75,6 +75,7 @@ class Line:
     conf: float                             # 0..1; 1.0 for a text layer
     role: str = "body"                      # body | title | header | footer | page_number | caption
     tier: int = -1                          # band of a vertical page the line was read in, if known
+    alt: str = ""                           # the other reader's text, when it reads a character differently
 
     @property
     def w(self) -> float:
@@ -425,6 +426,14 @@ def _fullwidth(text: str) -> str:
     return text.translate(str.maketrans(",.;:!?()", "，。；：！？（）"))
 
 
+def _disputed(primary: str, secondary: str) -> bool:
+    """The readers read a Chinese character differently here (punctuation alone doesn't count)."""
+    for op, i1, i2, j1, j2 in SequenceMatcher(None, primary, secondary, autojunk=False).get_opcodes():
+        if op == "replace" and re.search(_HAN, primary[i1:i2]) and re.search(_HAN, secondary[j1:j2]):
+            return True
+    return False
+
+
 def merge_lines(primary: list[Line], secondary: list[Line], vertical: bool) -> None:
     """Pair each primary line (or vertical column) with the secondary lines lying on it and merge
     the two readings in place. Pairing line by line keeps the alignment short and reliable."""
@@ -444,7 +453,10 @@ def merge_lines(primary: list[Line], secondary: list[Line], vertical: bool) -> N
             match.sort(key=lambda o: o.box[0])
         if match and not _BYLINE.match(ln.text.strip()):
             before = len(re.findall("[·・]", ln.text))
-            ln.text = merge_text(ln.text, "".join(o.text for o in match))
+            other = "".join(o.text for o in match)
+            ln.text = merge_text(ln.text, other)
+            if _disputed(ln.text, other):
+                ln.alt = other
             dot_commas += max(0, before - len(re.findall("[·・]", ln.text)))
         elif not vertical:
             unpaired.append(ln)
@@ -845,7 +857,10 @@ def review_state(result: PageResult, n_body_lines: int) -> None:
         # Crisis-adjacent or excluded-source text: a person decides, nothing proceeds on its own.
         result.state = "held"
         flags.append(verdict.reason)
-    elif {"low_page_confidence", "many_low_confidence_lines", "engines_disagree", "little_text"} & set(flags):
+    elif {"low_page_confidence", "many_low_confidence_lines", "little_text", "tiebreak_unsure"} & set(flags) or (
+            "engines_disagree" in flags and "tiebreak_done" not in flags):
+        # Once the tiebreaker has settled every disputed line, the raw disagreement between the
+        # two readers no longer holds the page back.
         result.state = "needs_review"
     else:
         # Even a clean page is reviewed by a person before use; "ready" means "no OCR warnings".
@@ -940,7 +955,10 @@ def _run(engine: str, image: Path, vertical: bool) -> list[Line]:
     return by_tiers(ENGINES[engine], image) if vertical else ENGINES[engine](image)
 
 
-def extract_page(image: Path, pdf_page, label: str, number: int, engines: list[str]) -> PageResult:
+def extract_page(image: Path, pdf_page, label: str, number: int, engines: list[str],
+                 tiebreaker=None) -> PageResult:
+    """tiebreaker: optional callable (image, disputed lines, vertical) -> True if a person is
+    needed; see pipeline/tiebreak.py. It may rewrite the text of the lines it is given."""
     width, height = _image_size(image)
     if pdf_page is not None:
         layer = text_layer_lines(pdf_page)
@@ -960,6 +978,10 @@ def extract_page(image: Path, pdf_page, label: str, number: int, engines: list[s
         mark_vertical_extras(primary)
     else:
         mark_pictures(primary, image)
+    tiebreak_unsure = False
+    if tiebreaker is not None:
+        lines = [ln for ln in primary if ln.alt and ln.role == "body"]
+        tiebreak_unsure = bool(lines) and tiebreaker(image, lines, vertical)
     body, vertical, columns, aside = assemble(primary, width, height, vertical)
     confidence, low = score(primary)
     result = PageResult(
@@ -971,13 +993,15 @@ def extract_page(image: Path, pdf_page, label: str, number: int, engines: list[s
         other, *_ = assemble(secondary, width, height, vertical)
         result.agreement = round(1 - cer(body, other), 4)
         result.uncertain_spans = disagreements(body, other)
+    if tiebreaker is not None:
+        result.flags.append("tiebreak_unsure" if tiebreak_unsure else "tiebreak_done")
     review_state(result, sum(1 for ln in primary if ln.role == "body"))
     return result
 
 
-def extract_file(path: Path, engines: list[str]) -> list[PageResult]:
+def extract_file(path: Path, engines: list[str], tiebreaker=None) -> list[PageResult]:
     with tempfile.TemporaryDirectory() as tmp:
-        return [extract_page(img, pdf_page, path.name, n, engines)
+        return [extract_page(img, pdf_page, path.name, n, engines, tiebreaker)
                 for n, img, pdf_page in _render_pages(path, Path(tmp))]
 
 
@@ -1040,6 +1064,9 @@ def main(argv: list[str] | None = None) -> int:
     cli.add_argument("--preview", type=Path, help="also write a private HTML review page")
     cli.add_argument("--engines", default="ppocr6,tesseract", help="primary[,secondary]; PP-OCRv6 reads characters best, Tesseract adds the punctuation it drops")
     cli.add_argument("--sources", type=Path, help="JSON map of file name to original source URL")
+    cli.add_argument("--tiebreak", action="store_true",
+                     help="send only the lines where the two readers disagree to Claude (paid API; "
+                          "needs ANTHROPIC_API_KEY or `ant auth login`)")
     args = cli.parse_args(argv)
     try:
         engines = [e for e in args.engines.split(",") if e]
@@ -1049,7 +1076,16 @@ def main(argv: list[str] | None = None) -> int:
         if out.exists():
             raise Refused("output already exists")
         sources = json.loads(args.sources.read_text("utf-8")) if args.sources else {}
-        results = [r for f in args.files for r in extract_file(f, engines)]
+        tiebreaker = None
+        if args.tiebreak:
+            try:
+                from pipeline.tiebreak import ClaudeTiebreaker
+            except ImportError:
+                from tiebreak import ClaudeTiebreaker
+            tiebreaker = ClaudeTiebreaker()
+        results = [r for f in args.files for r in extract_file(f, engines, tiebreaker)]
+        if tiebreaker is not None:
+            print(json.dumps({"tiebreak": tiebreaker.stats}), file=sys.stderr)
         data = packet(results, sources)
         out.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", "utf-8")
         if args.preview:

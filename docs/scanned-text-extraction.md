@@ -194,3 +194,20 @@ models the vertical punctuation recovery loses a few marks on the 1976 pages.
 What is still wrong: big decorative titles (one character dropped or misread), 器皿 read as 器目
 by both readers, a printed doubled 的, and on the 1976 vertical page dashes, 「」 and a few
 characters (祂 read as 神, 餵 as 饌, 敞 as 微).
+
+## Claude tiebreaker on disputed lines (2026-12-18)
+
+Decided with the task owner: Claude reads only the lines where PP-OCRv6 and Tesseract read a
+Chinese character differently, never whole pages (`--tiebreak`, `pipeline/tiebreak.py`).
+
+- Each disputed line goes as a small crop with both readings. Claude writes what is printed,
+  keeping old forms and printed typos, and says whether it is sure.
+- Its line is accepted only when it is sure and stays close to the local reading. Otherwise
+  the local reading stays and the page is flagged `tiebreak_unsure` for a person.
+- On the 22 benchmark pages it would send about 16 lines a page (344 in all; 30 to 40 on the
+  dense 1976 vertical pages). The estimate is roughly $0.05 a page with claude-opus-5-5.
+- It can't fix a misreading both programs agree on (迫 read as 追 on 103 p14).
+- It needs an Anthropic API credential (`ANTHROPIC_API_KEY` or `ant auth login`) where it runs.
+
+A benchmark rule from the fresh batch: a line with a same-size neighbour that shares most of
+its width is paragraph text, even on a tinted background (靈友 319 p8's watercolor wash).
