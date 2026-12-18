@@ -475,6 +475,23 @@ def _ground_spread(gray, box) -> tuple[float, float]:
     return spreads[0], spreads[1]
 
 
+def _in_paragraph(line: Line, lines: list[Line], body_h: float) -> bool:
+    if len(line.text.strip()) < 4:
+        return False  # a word or two on a sign, not a line of the text
+    for other in lines:
+        # Same type size: a caption set one size smaller right under a paragraph (靈友 307 p10)
+        # is not part of it.
+        if other is line or abs(other.h - line.h) > 0.1 * max(other.h, line.h):
+            continue
+        overlap = min(other.box[2], line.box[2]) - max(other.box[0], line.box[0])
+        if overlap < 0.6 * min(other.w, line.w) or len(other.text.strip()) < 6:
+            continue  # lines of one paragraph share most of their width
+        gap = max(other.box[1] - line.box[3], line.box[1] - other.box[3])
+        if -0.3 * body_h <= gap < 0.8 * body_h:
+            return True
+    return False
+
+
 def mark_pictures(lines: list[Line], image: Path) -> None:
     """Set aside text read inside a photo or screenshot (the chat screenshot on 靈友 311 p25).
     Such text is smaller than the body text and sits on grey or coloured ground. Small lines that
@@ -501,8 +518,11 @@ def mark_pictures(lines: list[Line], image: Path) -> None:
                 above, below = _ground_spread(gray, ln.box)
                 # A sign inside a photo has photo above and below it; a caption is smaller type
                 # with a photo on one side (靈友 307 p10, p18, p19 and 311 p29).
-                if min(above, below) > PHOTO_SPREAD or (
-                        max(above, below) > 30 and ln.h < body_h * 0.9):
+                # Lines of a paragraph sit close together, so the strips catch the neighbouring
+                # lines and a tinted wash behind the text (靈友 319 p8) also varies: a line with
+                # body lines right above or below it at the same left edge is text, not a photo.
+                if (min(above, below) > PHOTO_SPREAD or (
+                        max(above, below) > 30 and ln.h < body_h * 0.9)) and not _in_paragraph(ln, lines, body_h):
                     seeds.append(ln)
     if screen:
         # Small text on grey ground is one screenshot: everything small in its area goes with it.
