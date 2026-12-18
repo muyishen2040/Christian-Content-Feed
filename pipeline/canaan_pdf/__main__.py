@@ -45,7 +45,16 @@ def stage_discover(args: argparse.Namespace) -> None:
 
 
 def build_ocr(args: argparse.Namespace) -> extract.OcrBackend | None:
-    return extract.PaddleOcrSubprocess(dpi=args.ocr_dpi) if args.ocr == "paddle" else None
+    if args.ocr == "paddle":
+        return extract.PaddleOcrSubprocess(dpi=args.ocr_dpi)
+    if args.ocr == "rapid":
+        extra: list[str] = []
+        if args.ocr_det_model:
+            extra += ["--det-model", str(args.ocr_det_model)]
+        if args.ocr_rec_model:
+            extra += ["--rec-model", str(args.ocr_rec_model)]
+        return extract.RapidOcrSubprocess(dpi=args.ocr_dpi, extra_args=extra)
+    return None
 
 
 def run_stage(stage: str, args: argparse.Namespace) -> None:
@@ -80,7 +89,9 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--include-all", action="store_true", help="keep titles the first-pass filter rejects or holds")
     ap.add_argument("--catalog-dir", type=Path, help="saved range<N>.html pages instead of fetching the catalog")
     ap.add_argument("--delay", type=float, default=1.0, help="seconds between requests")
-    ap.add_argument("--ocr", choices=("none", "paddle"), default="none")
+    ap.add_argument("--ocr", choices=("none", "paddle", "rapid"), default="none")
+    ap.add_argument("--ocr-det-model", type=Path, help="ONNX detection model for --ocr rapid")
+    ap.add_argument("--ocr-rec-model", type=Path, help="ONNX recognition model for --ocr rapid")
     ap.add_argument("--ocr-dpi", type=int, default=200)
     ap.add_argument("--llm-url", help="OpenAI-compatible base URL, e.g. http://127.0.0.1:8000/v1")
     ap.add_argument("--llm-model", default="local-model", help="model id the server expects; recorded per row")

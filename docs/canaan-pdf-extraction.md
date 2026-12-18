@@ -45,7 +45,26 @@ python -m pip install paddlepaddle paddleocr   # see PaddleOCR's install guide f
 sudo apt-get install -y poppler-utils          # macOS: brew install poppler
 ```
 
-It uses the PP-OCRv5 mobile detection and recognition models from the prototype. The confidence it records is the engine's own score, not accuracy; pages below 0.85 are flagged for a closer look. The OCR worker has not yet been run against real 靈友 PDFs in CI or in this branch's tests (tests use a fake backend).
+It uses the PP-OCRv5 mobile detection and recognition models from the prototype. The confidence it records is the engine's own score, not accuracy; pages below 0.85 are flagged for a closer look.
+
+`--ocr rapid` runs `python -m pipeline.canaan_pdf.ocr_rapid` instead, on ONNX Runtime (`python -m pip install rapidocr_onnxruntime`). Use it where the Paddle runtime or its model download is not available. Pass PP-OCRv5 ONNX exports with `--ocr-det-model det.onnx --ocr-rec-model rec.onnx`; without them it falls back to RapidOCR's bundled PP-OCRv3 models, which misread Traditional Chinese far more often (see the accuracy table below).
+
+Both workers put text boxes in reading order before joining them (`layout.py`): a page with an empty gutter near the middle is read left column first, with a title spanning both columns kept on top. A page where most text boxes are tall and narrow is flagged `vertical_text_pages` and `uncertain_reading_order`, because these models read horizontal lines and their output for vertical text is not usable.
+
+### Accuracy on look-alike test pages (Dec 18, 2026)
+
+These numbers come from seven fictional one-page test PDFs made to look like magazine pages (title, two headings, a caption, a running head and a page number), not from real 靈友 PDFs, which were not reachable from the build environment. Character error rate (CER) compares the article text the pipeline kept with the true body text, counting Chinese characters, letters and digits only. Real scans with photos, decorative fonts, yellowed paper or skew will do worse.
+
+| Test page | How text was read | PP-OCRv3 (bundled) | PP-OCRv5 mobile | Flags with v5 |
+| --- | --- | --- | --- | --- |
+| PDF with a text layer (embedded or CID font) | Text layer | 0% | 0% | none |
+| Clean scan, 300 dpi | OCR | 23% | 3.5% | none |
+| Ordinary scan, 200 dpi, slight blur and noise | OCR | 26% | 1.1% | `title_matched_approximately` |
+| Poor scan, 150 dpi | OCR | 43% | 19% | `low_ocr_confidence_pages` |
+| Two-column scan, 200 dpi | OCR | 88% before column ordering | 1.1% | none |
+| Vertical text, 200 dpi | OCR | 85% | 68% | `vertical_text_pages`, `uncertain_reading_order` |
+
+Typical OCR errors were dropped characters, simplified forms (满 for 滿), and similar-looking characters (称 for 祢, 池 for 祂). The `organize` stage can suggest corrections but never applies them; a person checks the text against the PDF before anything is published.
 
 ## Model setup (optional)
 
@@ -61,7 +80,8 @@ Any OpenAI-compatible chat endpoint works, with no paid API: for example vLLM or
 
 ## Limits
 
-- Boundary detection relies on the catalog title appearing in the text. Titles that OCR misreads badly are flagged `title_not_found` rather than guessed.
+- Boundary detection relies on the catalog title appearing in the text. A title with one or two misread characters is still matched (at least 80% similar, whole line) and flagged `title_matched_approximately`; titles misread worse are flagged `title_not_found` rather than guessed.
+- Vertical text is flagged, not read correctly.
 - Heading detection is a layout heuristic (short line, no closing punctuation, after a sentence end, followed by a long line). Headings it misses stay inside the section text.
 - Author names are not stored, as in the catalog importer.
 - `testimonies.body` holds one text value. Storing raw OCR and cleaned text separately in the database is a separate schema change (see MUY-51's raw/processed design).

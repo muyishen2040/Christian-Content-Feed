@@ -381,3 +381,61 @@ def test_text_repeated_from_a_neighbour_without_its_title_is_flagged():
     assert rb["overlaps"][0]["with"] == "a" and rb["overlaps"][0]["their_page"] is None
     clean = segment.segment_article(a, pages(f"{A_TITLE}\n{A_P1}"), nxt=(b, pages(f"{B_TITLE}\n{B_P1}")))
     assert clean["overlaps"] == []
+
+
+# ---------- OCR reading order and misread titles ----------
+
+def _box(x0, y0, x1, y1):
+    return [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
+
+
+def test_two_column_page_is_read_left_column_first_with_title_on_top():
+    from pipeline.canaan_pdf import layout
+    items = [(_box(100, 20, 700, 60), "標題橫跨兩欄", 0.9)]
+    for row in range(4):  # the engine returns rows across both columns
+        y = 100 + row * 40
+        items.append((_box(20, y, 380, y + 30), f"左欄第{row}行", 0.9))
+        items.append((_box(420, y, 780, y + 30), f"右欄第{row}行", 0.9))
+    rec = layout.page_result(items)
+    assert rec["columns"] == 2 and not rec["vertical_text"]
+    assert rec["text"].split("\n") == ["標題橫跨兩欄"] + [f"左欄第{r}行" for r in range(4)] + [f"右欄第{r}行" for r in range(4)]
+
+
+def test_single_column_page_keeps_top_to_bottom_order():
+    from pipeline.canaan_pdf import layout
+    items = [(_box(20, 100 + i * 40, 780, 130 + i * 40), f"第{i}行文字", 0.8) for i in (2, 0, 1)]
+    rec = layout.page_result(items)
+    assert rec["columns"] == 1 and rec["text"].split("\n") == ["第0行文字", "第1行文字", "第2行文字"]
+    assert rec["confidence"] == 0.8
+
+
+def test_vertical_page_is_flagged_and_marked_uncertain():
+    from pipeline.canaan_pdf import layout
+    items = [(_box(700 - i * 40, 20, 730 - i * 40, 600), "直排的文字一整行", 0.9) for i in range(5)]
+    assert layout.page_result(items)["vertical_text"]
+
+    class VerticalOcr:
+        name = "vertical"
+
+        def ocr_pdf(self, pdf, wanted):
+            return {n: {"text": f"{A_TITLE}\n{A_P1}", "confidence": 0.9, "columns": 1, "vertical_text": True}
+                    for n in wanted}
+    ex = extract.extract_pdf(Path("x.pdf"), VerticalOcr(), reader=lambda p: [""])
+    assert ex["pages"][0]["vertical_text"]
+    rec = segment.segment_article(art("a", A_TITLE, 1, 1, 0), ex)
+    assert "vertical_text_pages:1" in rec["flags"] and "uncertain_reading_order" in rec["flags"]
+
+
+def test_title_misread_by_ocr_is_matched_approximately_and_flagged():
+    title = "在曠野中遇見祢"
+    ex = pages(f"在曠野中遇見称\n{A_P1}\n{A_P2}", method="ocr", conf=0.9)
+    rec = segment.segment_article(art("a", title, 1, 1, 0), ex)
+    assert rec["title_found"] and "title_not_found" not in rec["flags"]
+    assert "title_matched_approximately" in rec["flags"]
+    assert "在曠野中遇見称" not in rec["candidate_text"] and A_P1 in rec["candidate_text"]
+
+
+def test_unrelated_short_line_is_not_taken_for_the_title():
+    ex = pages(f"一通意外的來電\n{A_P1}\n{A_P2}")
+    rec = segment.segment_article(art("a", "在曠野中遇見祢", 1, 1, 0), ex)
+    assert "title_not_found" in rec["flags"] and "title_matched_approximately" not in rec["flags"]

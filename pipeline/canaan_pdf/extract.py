@@ -5,6 +5,9 @@ characters. Otherwise it is sent to the OCR backend, if one is configured, and f
 Embedded text that looks garbled (private-use or replacement characters, common when a PDF has no
 Unicode map for its fonts) is also sent to OCR.
 
+OCR workers return text in reading order (see layout.py) and say when a page looks like vertical
+text, which is recorded so the segmenter can flag it.
+
 OCR confidence is recorded per page as reported by the engine. It describes the engine's own
 certainty, not accuracy, and is used only to flag pages for a closer look.
 """
@@ -51,29 +54,45 @@ def embedded_text(pdf_path: Path) -> list[str]:
     return [(page.extract_text() or "") for page in reader.pages]
 
 
-class PaddleOcrSubprocess:
-    """PaddleOCR in a separate process per PDF, so the model's memory is released after each file.
+class OcrSubprocess:
+    """An OCR worker module in a separate process per PDF, so the model's memory is released after
+    each file. See docs/canaan-pdf-extraction.md for setup."""
 
-    Runs `python -m pipeline.canaan_pdf.ocr_paddle`; see docs/canaan-pdf-extraction.md for setup.
-    """
+    name = "ocr-subprocess"
+    module = ""
 
-    name = "paddleocr-subprocess"
-
-    def __init__(self, python: str = sys.executable, dpi: int = 200, timeout: float = 900.0) -> None:
+    def __init__(self, python: str = sys.executable, dpi: int = 200, timeout: float = 900.0,
+                 extra_args: list[str] | None = None) -> None:
         self.python, self.dpi, self.timeout = python, dpi, timeout
+        self.extra_args = list(extra_args or [])
         self.engine_version: str | None = None
 
     def ocr_pdf(self, pdf_path: Path, pages: list[int]) -> dict[int, dict]:
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp) / "ocr.json"
-            cmd = [self.python, "-m", "pipeline.canaan_pdf.ocr_paddle", str(pdf_path), str(out),
-                   "--dpi", str(self.dpi), "--pages", ",".join(map(str, pages))]
+            cmd = [self.python, "-m", self.module, str(pdf_path), str(out),
+                   "--dpi", str(self.dpi), "--pages", ",".join(map(str, pages)), *self.extra_args]
             proc = subprocess.run(cmd, capture_output=True, timeout=self.timeout, check=False)  # noqa: S603
             if proc.returncode != 0 or not out.exists():
                 raise RuntimeError(f"ocr process exited {proc.returncode}")
             data = json.loads(out.read_text(encoding="utf-8"))
         self.engine_version = data.get("engine")
         return {int(k): v for k, v in data["pages"].items()}
+
+
+class PaddleOcrSubprocess(OcrSubprocess):
+    """PaddleOCR PP-OCRv5 mobile (`python -m pipeline.canaan_pdf.ocr_paddle`)."""
+
+    name = "paddleocr-subprocess"
+    module = "pipeline.canaan_pdf.ocr_paddle"
+
+
+class RapidOcrSubprocess(OcrSubprocess):
+    """RapidOCR on ONNX Runtime (`python -m pipeline.canaan_pdf.ocr_rapid`). Pass PP-OCRv5 ONNX
+    models with extra_args ["--det-model", ..., "--rec-model", ...]."""
+
+    name = "rapidocr-subprocess"
+    module = "pipeline.canaan_pdf.ocr_rapid"
 
 
 def extract_pdf(pdf_path: Path, ocr: OcrBackend | None, reader: Callable[[Path], list[str]] = embedded_text) -> dict:
@@ -101,7 +120,8 @@ def extract_pdf(pdf_path: Path, ocr: OcrBackend | None, reader: Callable[[Path],
         for p in pages:
             r = results.get(p["pdf_page"])
             if p["pdf_page"] in need_ocr and r is not None:
-                p.update(method="ocr", text=r.get("text") or "", ocr_confidence=r.get("confidence"))
+                p.update(method="ocr", text=r.get("text") or "", ocr_confidence=r.get("confidence"),
+                         ocr_columns=r.get("columns"), vertical_text=bool(r.get("vertical_text")))
                 if readable_chars(p["text"]) < MIN_READABLE_CHARS:
                     errors.append(f"page_{p['pdf_page']}_ocr_little_text")
             elif p["pdf_page"] in need_ocr:

@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import re
 import statistics
+from difflib import SequenceMatcher
 from pathlib import Path
 
 from pipeline.importers.common import _CRISIS, _EXCLUDED_DOCTRINE  # same patterns as the importers
@@ -28,11 +29,12 @@ from pipeline.importers.common import _CRISIS, _EXCLUDED_DOCTRINE  # same patter
 from .checkpoint import Store, sha256_json
 from .extract import readable_chars
 
-SEGMENTER_VERSION = "segment/0.1"
+SEGMENTER_VERSION = "segment/0.2"
 LEADING_TEXT_MIN = 30      # readable chars before the title that count as another article's text
 SHARED_PAGE_JACCARD = 0.5  # page similarity at which two PDFs are said to share a page
 PARTIAL_OVERLAP = 0.25     # share of a page also found in a neighbouring PDF that is flagged
 LOW_OCR_CONFIDENCE = 0.85
+APPROX_TITLE_RATIO = 0.8  # similarity at which an OCR-misread line still counts as the title
 
 _PAGE_NUMBER = re.compile(r"^[\s\-—–·•]*\d{1,3}[\s\-—–·•]*$")
 _RUNNING_HEAD = re.compile(r"靈友|灵友|第\s*\d{1,3}\s*期|迦南會|迦南会")
@@ -76,9 +78,12 @@ def page_lines(pages: list[dict]) -> list[dict]:
     return out
 
 
-def find_title(lines: list[dict], title: str, start: int = 0) -> int | None:
-    """Index of the first text line (from `start`) where the title begins, allowing it to wrap
-    over two lines. Falls back to the longest part of the title of 4+ characters."""
+def find_title_match(lines: list[dict], title: str, start: int = 0) -> tuple[int | None, str]:
+    """(index, kind) of the first text line from `start` where the title begins. kind is "exact",
+    "approximate" or "". Exact matching allows the title to wrap over two lines and falls back to
+    the longest part of the title of 4+ characters. When that fails, a line (or a line and the next)
+    whose whole text is at least APPROX_TITLE_RATIO similar to the title counts, because OCR often
+    misreads one or two characters of a title (祢 read as 称)."""
     target = norm(title)
     candidates = [target] if target else []
     parts = sorted((norm(p) for p in re.split(r"[\s\-—–:：、，,／/|｜（）()「」『』]+", title or "")), key=len, reverse=True)
@@ -90,8 +95,22 @@ def find_title(lines: list[dict], title: str, start: int = 0) -> int | None:
                 continue
             window = norm(lines[i]["text"]) + (norm(lines[i + 1]["text"]) if i + 1 < len(lines) else "")
             if cand and cand in window and cand[:2] in norm(lines[i]["text"]):
-                return i
-    return None
+                return i, "exact"
+    if len(target) >= 3:
+        for i in range(start, len(lines)):
+            if lines[i]["kind"] != "text":
+                continue
+            one = norm(lines[i]["text"])
+            two = one + (norm(lines[i + 1]["text"]) if i + 1 < len(lines) and lines[i + 1]["kind"] == "text" else "")
+            for window in (one, two):
+                if 0.7 * len(target) <= len(window) <= 1.3 * len(target) and \
+                        SequenceMatcher(None, target, window).ratio() >= APPROX_TITLE_RATIO:
+                    return i, "approximate"
+    return None, ""
+
+
+def find_title(lines: list[dict], title: str, start: int = 0) -> int | None:
+    return find_title_match(lines, title, start)[0]
 
 
 def is_heading(line: str, next_line: str | None) -> bool:
@@ -192,7 +211,9 @@ def segment_article(article: dict, extract: dict, prev: tuple[dict, dict] | None
 
     leading: list[dict] = []
     trailing: list[dict] = []
-    t = find_title(body, article["title"])
+    t, title_kind = find_title_match(body, article["title"])
+    if title_kind == "approximate":
+        flags.append("title_matched_approximately")
     if t is None:
         flags += ["title_not_found", "uncertain_start"]
         t_line = 0
@@ -214,7 +235,9 @@ def segment_article(article: dict, extract: dict, prev: tuple[dict, dict] | None
     title_lines: list[dict] = []
     if t is not None and t < len(body) and t_line:
         title_lines.append(body[t])
-        wraps = norm(article["title"]) not in norm(body[t]["text"])
+        target = norm(article["title"])
+        wraps = (target not in norm(body[t]["text"]) if title_kind == "exact"
+                 else len(norm(body[t]["text"])) < 0.7 * len(target))
         if wraps and t + 1 < len(body) and readable_chars(body[t + 1]["text"]) <= 20:
             title_lines.append(body[t + 1])  # the title wrapped onto a second line
     content = [ln for ln in body if all(ln is not x for x in title_lines)]
@@ -226,6 +249,9 @@ def segment_article(article: dict, extract: dict, prev: tuple[dict, dict] | None
            and p["ocr_confidence"] < LOW_OCR_CONFIDENCE]
     if low:
         flags.append("low_ocr_confidence_pages:" + ",".join(map(str, low)))
+    vertical = [p["pdf_page"] for p in pages if p.get("vertical_text")]
+    if vertical:
+        flags += ["vertical_text_pages:" + ",".join(map(str, vertical)), "uncertain_reading_order"]
     if any(p.get("method") == "none" for p in pages):
         flags.append("pages_without_text")
     text_all = "".join(ln["text"] for ln in content)

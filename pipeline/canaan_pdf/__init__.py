@@ -14,4 +14,4 @@ Stages, each restartable from per-article checkpoints under a private work direc
 Nothing here writes to a database, publishes or approves anything. Logs are counts and ids only.
 """
 
-EXTRACTOR_VERSION = "canaan-pdf/0.1"
+EXTRACTOR_VERSION = "canaan-pdf/0.2"
