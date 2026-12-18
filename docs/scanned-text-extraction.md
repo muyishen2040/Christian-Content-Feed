@@ -211,3 +211,54 @@ Chinese character differently, never whole pages (`--tiebreak`, `pipeline/tiebre
 
 A benchmark rule from the fresh batch: a line with a same-size neighbour that shares most of
 its width is paragraph text, even on a tinted background (靈友 319 p8's watercolor wash).
+
+## Handoff (2026-12-18)
+
+Status of MUY-49 (Samuel's ticket, worked on by Mu An's Claude on branch
+`claude/project-thread-u69j43`). The branch is pushed. There is no PR yet and nothing is
+posted to Linear.
+
+**Done**
+- `pipeline/scanned_text.py`: PP-OCRv6 (bundled in `rapidocr`) plus Tesseract
+  (`chi_tra`/`chi_tra_vert`, tessdata_best), merged line by line. It handles vertical tiers and
+  orientation, recovers dropped vertical cells (`pipeline/vertical_cells.py`), sets aside photo
+  text and captions, reads old right-to-left titles, and flags pages for review.
+- `pipeline/tiebreak.py` (`--tiebreak`): Claude reads only the lines the two readers dispute.
+  The task owner approved it as an optional paid step. It's tested offline and **not yet run on
+  real pages**.
+- `pipeline/scanned_benchmark.py`: 13 articles, 11,449 characters. Last local score with no
+  tiebreaker: **6/13 exact, CER 1.00%**. Tuning set 5/5 exact. Held 311 p27 0.58%, 311 p29
+  exact, 307 p10 0.19%, 307 p18–19 0.32%, 110 p25 2.77%. Fresh (untuned) 103 1.00%,
+  150 2.01%, 319 3.06%.
+
+**Conventions (decided; don't ask the task owner again, he doesn't want per-article rulings)**
+- References use standard Taiwan forms and fix obvious printed typos (末來 to 未來, 的的 to 的,
+  坦城 to 坦誠). The pipeline's `body` keeps the text as read; standard forms go to `processed_body`.
+- Headings and editor's notes count as text. Photo captions, page numbers and 1976 bylines don't.
+- Variant forms (够/夠, 裏/裡, 啓/啟, 朶/朵) count as equal when scoring.
+
+**Setting up the private benchmark data (not in Git)**
+- PDFs: `pipeline/work/ly/pdf/靈友{103-14,110,150-10,307,311,319-8}.pdf`. The task owner
+  saved them by hand in ~/Downloads on his Mac. Dropbox `/s/` links disallow automated download.
+- References: unpack `lingyou-benchmark-refs.tar.gz` (the project's shared files, `ocr/benchmark/`)
+  into `pipeline/work/ly/`. That gives `truth/standard/*.txt`.
+- Then run `python -m pipeline.scanned_benchmark` (add `--diffs` for snippets).
+
+**Next**
+1. Run the benchmark with `--tiebreak` on the task owner's Mac. Clone this branch, install
+   `pipeline/requirements-ocr.txt` and Tesseract with `chi_tra` (Homebrew), copy in the
+   private data, and run `ant auth login`. This has not been done yet.
+2. Catalog title hint: the canaan.org.tw catalog matches the printed title on 8 of 10 articles.
+   Use it only when the OCR title is a close but shorter match (fixes 103, 150, 307 p10 and
+   307 p18 titles).
+3. Errors both readers make, which the tiebreaker can't see: 迫 read as 追 on 103. 1976
+   vertical dashes and 「」 are still missed on 110 p25.
+4. After any tuning on the fresh set, get a new untuned batch for an honest score.
+5. Then a trial on one whole issue. Then the PR for MUY-49 (needs the task owner's say;
+   reviewer `muyishen2040` unless told otherwise) and a Linear handoff comment.
+
+**Pitfalls**
+- Run with `TESSDATA_PREFIX_BEST` pointing at tessdata_best. The default fast models lose
+  vertical punctuation.
+- Don't install the unofficial `onnxocr-ppocrv5` package (blocked). Use `rapidocr==3.10.1`.
+- In ~/Downloads on the task owner's Mac, touch only the 靈友 PDFs.
